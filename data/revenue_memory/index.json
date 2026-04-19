@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-04-19T00:00:00Z",
+  "builder_version": "revenue_memory_builder.py v1.0",
+  "stats": {
+    "total_records": 0,
+    "won_count": 0,
+    "lost_count": 0,
+    "total_won_value": 0,
+    "total_won_value_currency": "SAR",
+    "avg_deal_value_won": 0,
+    "avg_cycle_days_won": 0,
+    "avg_cycle_days_lost": 0,
+    "by_industry": {},
+    "by_role": {},
+    "loss_reasons_top": {},
+    "win_angles_top": {}
+  },
+  "opportunities": []
+}

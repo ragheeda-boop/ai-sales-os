@@ -1,0 +1,16 @@
+{
+  "daily_used": {
+    "ragheed_joinmuhide": 0,
+    "ragheed_muhide": 10,
+    "ragheed_ratl": 0
+  },
+  "date": "2026-04-19",
+  "first_seen": {},
+  "hourly_used": {
+    "ragheed_joinmuhide": {},
+    "ragheed_muhide": {
+      "2026-04-19T14": 10
+    },
+    "ragheed_ratl": {}
+  }
+}

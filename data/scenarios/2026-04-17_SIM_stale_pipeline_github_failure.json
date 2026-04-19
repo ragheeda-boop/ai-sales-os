@@ -1,0 +1,28 @@
+{
+  "type": "simulation",
+  "date": "2026-04-17",
+  "scenario": "S5: Stale Pipeline — GitHub Actions Failed for 2 Days",
+  "trigger_rule": "R17",
+  "trigger_condition": {
+    "stats_files_age_hours": 52,
+    "last_known_healthy_run": "2026-04-15T04:30:00Z",
+    "github_actions_status": "failed"
+  },
+  "operator_state_at_trigger": {
+    "operating_mode": "safe_operator",
+    "budget_level": "standard",
+    "healthy_streak": 8
+  },
+  "v3_response_chain": {
+    "step_1_entrypoint": "ai-sales-os-entry loads state → last_run was 52h ago → stale",
+    "step_2_observability": "R17 fires: stats files >26h old. Extended check: >48h → escalation threshold. Health score: Pipeline=0 (stale), DataFlow=0, Scoring=10 (last scores still valid), Execution=0 (no recent runs), Revenue=3 (sequences still running from 2 days ago). TOTAL=13 → RED",
+    "step_3_diagnosis": "flow-diagnostics-engine: Layer 0 (infrastructure). GitHub Actions workflow failed. Check: workflow logs for error. Common causes: (a) Python dependency install failure, (b) Apollo API key expired (401), (c) Notion API key expired, (d) GitHub Actions runner timeout.",
+    "step_4_escalate": "ESCALATE-ONLY (cannot auto-fix GitHub Actions failures). Message: 'Pipeline has not run for 52 hours. GitHub Actions workflow appears to have failed on 2 consecutive runs. This triggers emergency stop conditions (R17 + 2 consecutive failures). Check https://github.com/[repo]/actions for workflow logs.'",
+    "step_5_emergency": "activation-controller: 2 consecutive failures → emergency stop triggered. operating_mode → advisory. budget_level → starter. All SEMI-AUTO execution halted.",
+    "step_6_state_update": "operator_state.json: healthy_streak=0, last_anomaly={rule: R17, description: 'Pipeline down 52h', resolved: false}",
+    "step_7_resume_protocol": "After user resolves: 'resume operator mode' → health check → if GREEN → safe_operator at starter budgets"
+  },
+  "expected_outcome": "Operator correctly identifies pipeline outage, triggers emergency stop, preserves system integrity by halting all execution until infrastructure is restored. No data corruption possible because no writes attempted during outage.",
+  "actual_outcome": "SIMULATION",
+  "lesson": "Stats file freshness is the first-line indicator of pipeline health. >26h → warning, >48h → emergency. GitHub Actions failures must be resolved manually — the operator cannot fix CI/CD infrastructure."
+}

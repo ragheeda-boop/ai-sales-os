@@ -89,12 +89,13 @@ logger = logging.getLogger(__name__)
 # ─── Apollo API ──────────────────────────────────────────────────────────────
 
 def apollo_request(method: str, url: str, max_retries: int = 5, **kwargs):
-    """Apollo API request with retry logic."""
+    """Apollo API request with retry logic. Uses X-Api-Key header auth."""
     import requests
     kwargs.setdefault("timeout", 30)
     headers = kwargs.pop("headers", {})
     headers["Content-Type"] = "application/json"
     headers["Cache-Control"] = "no-cache"
+    headers["X-Api-Key"] = APOLLO_API_KEY
 
     for attempt in range(max_retries):
         try:
@@ -247,7 +248,7 @@ def fetch_job_postings(apollo_org_id: str) -> List[Dict]:
         resp = apollo_request(
             "GET",
             f"{APOLLO_BASE_URL}/organizations/{apollo_org_id}/job_postings",
-            params={"api_key": APOLLO_API_KEY, "per_page": 100},
+            params={"per_page": 100},
         )
         data = resp.json()
         return data.get("job_postings", [])

@@ -75,9 +75,12 @@ logger = logging.getLogger(__name__)
 # ─── Apollo Analytics ────────────────────────────────────────────────────────
 
 def apollo_request(method: str, url: str, max_retries: int = 5, **kwargs):
-    """Apollo API request with retry."""
+    """Apollo API request with retry. Uses X-Api-Key header auth."""
     import requests
     kwargs.setdefault("timeout", 60)
+    # Apollo requires X-Api-Key header (body auth deprecated)
+    caller_headers = kwargs.pop("headers", {})
+    kwargs["headers"] = {"Content-Type": "application/json", "X-Api-Key": APOLLO_API_KEY, **caller_headers}
 
     for attempt in range(max_retries):
         try:
@@ -111,7 +114,6 @@ def fetch_analytics(metrics: List[str], group_by: Optional[List[str]] = None, da
         date_range = {"modality": "last_6_months"}
 
     payload = {
-        "api_key": APOLLO_API_KEY,
         "metrics": metrics,
         "date_range": date_range,
     }

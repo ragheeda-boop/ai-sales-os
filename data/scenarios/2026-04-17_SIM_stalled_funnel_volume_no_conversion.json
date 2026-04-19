@@ -1,0 +1,33 @@
+{
+  "type": "simulation",
+  "date": "2026-04-17",
+  "scenario": "S6: Stalled Funnel — High Volume, Zero Conversion for 10 Days",
+  "trigger_rule": "R15",
+  "trigger_condition": {
+    "tasks_7day_avg": 15,
+    "sequences_7day_avg": 25,
+    "replies_7day_total": 0,
+    "meetings_7day_total": 0,
+    "meetings_consecutive_zero_days": 10,
+    "replies_consecutive_zero_days": 10,
+    "contacts_synced_7day_avg": 150,
+    "trend_direction": "degrading"
+  },
+  "operator_state_at_trigger": {
+    "operating_mode": "safe_operator",
+    "budget_level": "full",
+    "healthy_streak": 12
+  },
+  "v3_response_chain": {
+    "step_1_entrypoint": "ai-sales-os-entry classifies as OPERATION → loads state → detects stalled funnel pattern",
+    "step_2_observability": "R13 fires (0 meetings 7+ days). R14 fires (0 replies 5+ days). R15 fires (volume + sequences high, meetings=0). Health: Pipeline=25, DataFlow=25, Scoring=20, Execution=20, Revenue=0. TOTAL=90 (GREEN for pipeline, but Revenue=0 is alarming). Revenue-weighted concern: QUALITY classification.",
+    "step_3_revenue_linked": "Revenue signals: stalled_funnel=true, quality_concern=true. Revenue-linked adjustment: recommend DOWNGRADE from full→standard budgets. Shift budget: reduce sequences from 50→25, increase enrichment from 200→300 (improve lead quality before sending more volume).",
+    "step_4_diagnosis_chain": "Stalled funnel diagnosis order: (1) Check open rates from analytics_tracker → if open rates > 20%: emails delivered, content may be wrong. (2) Check bounce rates → if bounces > 10%: email quality issue. (3) Check ICP alignment → are sequences targeting the right personas? (4) Check sequence content → is the messaging compelling? (5) Check lead quality → are the contacts actually decision-makers?",
+    "step_5_escalate": "ESCALATE with full diagnosis: 'STALLED FUNNEL ALERT: 10 days of execution (avg 15 tasks/day, 25 sequences/day) with zero replies and zero meetings. Pipeline is technically healthy but producing no business outcomes. Diagnosis: [findings from step 4]. Recommended actions: (a) Review sequence copy with apollo-sequence-builder, (b) Audit ICP alignment with apollo-icp-strategist, (c) Reduce sequence volume, increase enrichment quality, (d) Consider calling top 5 HOT leads directly.'",
+    "step_6_budget_action": "SAFE-AUTO-FIX: downgrade budget to standard. Log: '[Revenue] Stalled funnel — reducing sequence budget, shifting to enrichment.'",
+    "step_7_state_update": "trend_direction=degrading, budget_level=standard, scenario logged"
+  },
+  "expected_outcome": "Operator detects that healthy pipeline metrics (green health) are masking a business outcome failure (zero revenue signals). Automatically reduces outbound volume and shifts investment to data quality. Escalates for human review of messaging strategy.",
+  "actual_outcome": "SIMULATION",
+  "lesson": "A technically healthy pipeline can still fail commercially. Revenue signals (R10-R16) are the ultimate success metric. Green health + zero revenue for 7+ days = quality problem, not a volume problem. The correct response is to reduce volume and improve quality, not to increase volume."
+}

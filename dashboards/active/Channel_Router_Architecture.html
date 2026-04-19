@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Channel Router v1.0 — Architecture Summary</title>
+<style>
+  :root {
+    --orange: #F57C1E;
+    --black: #151214;
+    --white: #FAFAFA;
+    --dark: #1e1b20;
+    --card: #252229;
+    --border: #3a3540;
+    --green: #22c55e;
+    --yellow: #f59e0b;
+    --red: #ef4444;
+    --blue: #60a5fa;
+    --purple: #a78bfa;
+    --teal: #2dd4bf;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--black);
+    color: var(--white);
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  header {
+    background: linear-gradient(135deg, var(--black) 0%, #2a1f10 100%);
+    border-bottom: 2px solid var(--orange);
+    padding: 32px 40px 24px;
+  }
+
+  header h1 {
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--orange);
+    letter-spacing: 0.5px;
+  }
+
+  header .subtitle {
+    color: #a09aa8;
+    font-size: 13px;
+    margin-top: 6px;
+  }
+
+  header .badges {
+    display: flex;
+    gap: 10px;
+    margin-top: 14px;
+    flex-wrap: wrap;
+  }
+
+  .badge {
+    padding: 3px 12px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+  }
+
+  .badge-orange { background: rgba(245,124,30,0.2); color: var(--orange); border: 1px solid rgba(245,124,30,0.4); }
+  .badge-green  { background: rgba(34,197,94,0.15); color: var(--green);  border: 1px solid rgba(34,197,94,0.3); }
+  .badge-blue   { background: rgba(96,165,250,0.15); color: var(--blue);  border: 1px solid rgba(96,165,250,0.3); }
+  .badge-purple { background: rgba(167,139,250,0.15); color: var(--purple); border: 1px solid rgba(167,139,250,0.3); }
+
+  main { padding: 32px 40px; max-width: 1200px; }
+
+  section { margin-bottom: 40px; }
+
+  h2 {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--orange);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 18px;
+  }
+
+  h3 {
+    font-size: 13px;
+    font-weight: 600;
+    color: #d4c8e0;
+    margin-bottom: 10px;
+    margin-top: 18px;
+  }
+
+  p { color: #c0bac8; margin-bottom: 10px; }
+
+  /* Card grid */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px;
+  }
+
+  .card-title {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: #a09aa8;
+    margin-bottom: 8px;
+  }
+
+  .card-value {
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--orange);
+  }
+
+  .card-sub {
+    font-size: 11px;
+    color: #6b646f;
+    margin-top: 4px;
+  }
+
+  /* Track cards */
+  .track-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+
+  .track-card {
+    border-radius: 10px;
+    padding: 18px;
+    border: 1px solid transparent;
+  }
+
+  .track-a { background: rgba(34,197,94,0.1);  border-color: rgba(34,197,94,0.3); }
+  .track-b { background: rgba(96,165,250,0.1);  border-color: rgba(96,165,250,0.3); }
+  .track-c { background: rgba(245,158,11,0.1); border-color: rgba(245,158,11,0.3); }
+  .track-d { background: rgba(239,68,68,0.1);  border-color: rgba(239,68,68,0.3); }
+
+  .track-label {
+    font-size: 28px;
+    font-weight: 800;
+    margin-bottom: 4px;
+  }
+  .track-a .track-label { color: var(--green); }
+  .track-b .track-label { color: var(--blue); }
+  .track-c .track-label { color: var(--yellow); }
+  .track-d .track-label { color: var(--red); }
+
+  .track-name { font-size: 13px; font-weight: 700; color: var(--white); margin-bottom: 10px; }
+  .track-detail { font-size: 11px; color: #a09aa8; line-height: 1.7; }
+  .track-sla { font-size: 11px; font-weight: 700; margin-top: 10px; padding: 4px 8px; border-radius: 4px; display: inline-block; }
+  .track-a .track-sla { background: rgba(34,197,94,0.2);  color: var(--green); }
+  .track-b .track-sla { background: rgba(96,165,250,0.2);  color: var(--blue); }
+  .track-c .track-sla { background: rgba(245,158,11,0.2); color: var(--yellow); }
+  .track-d .track-sla { background: rgba(239,68,68,0.2);  color: var(--red); }
+
+  /* Flow diagram */
+  .flow {
+    display: flex;
+    align-items: flex-start;
+    gap: 0;
+    overflow-x: auto;
+    padding: 10px 0;
+  }
+
+  .flow-step {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 130px;
+  }
+
+  .flow-box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    text-align: center;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--white);
+    min-height: 50px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 120px;
+  }
+
+  .flow-box.highlight { border-color: var(--orange); background: rgba(245,124,30,0.1); color: var(--orange); }
+  .flow-box.green-box { border-color: var(--green); background: rgba(34,197,94,0.1); }
+  .flow-box.blue-box  { border-color: var(--blue);  background: rgba(96,165,250,0.1); }
+
+  .flow-arrow {
+    display: flex;
+    align-items: center;
+    padding: 0 4px;
+    padding-top: 14px;
+    color: #6b646f;
+    font-size: 16px;
+  }
+
+  /* Tables */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+
+  th {
+    background: rgba(245,124,30,0.15);
+    color: var(--orange);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    padding: 8px 12px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+
+  td {
+    padding: 8px 12px;
+    border-bottom: 1px solid rgba(58,53,64,0.5);
+    color: #c0bac8;
+    vertical-align: top;
+  }
+
+  tr:hover td { background: rgba(255,255,255,0.02); }
+
+  td code, th code {
+    font-family: 'Consolas', monospace;
+    background: rgba(255,255,255,0.07);
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-size: 11px;
+  }
+
+  /* Code blocks */
+  .code-block {
+    background: #0e0c10;
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--orange);
+    border-radius: 6px;
+    padding: 14px 16px;
+    font-family: 'Consolas', monospace;
+    font-size: 12px;
+    color: #c0bac8;
+    overflow-x: auto;
+    line-height: 1.8;
+    white-space: pre;
+  }
+
+  /* Checklist */
+  .checklist { list-style: none; }
+  .checklist li {
+    padding: 7px 0;
+    border-bottom: 1px solid rgba(58,53,64,0.4);
+    color: #c0bac8;
+    font-size: 12px;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .checklist li:last-child { border-bottom: none; }
+  .check-icon { color: var(--green); font-size: 14px; flex-shrink: 0; margin-top: 1px; }
+  .warn-icon  { color: var(--yellow); font-size: 14px; flex-shrink: 0; margin-top: 1px; }
+
+  /* Channel pills */
+  .pill {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+  }
+  .pill-wa    { background: rgba(34,197,94,0.2);  color: var(--green); }
+  .pill-phone { background: rgba(96,165,250,0.2);  color: var(--blue); }
+  .pill-email { background: rgba(167,139,250,0.2); color: var(--purple); }
+
+  .alert-box {
+    background: rgba(245,124,30,0.08);
+    border: 1px solid rgba(245,124,30,0.3);
+    border-left: 3px solid var(--orange);
+    border-radius: 6px;
+    padding: 12px 16px;
+    font-size: 12px;
+    color: #d4c8e0;
+    margin-bottom: 16px;
+  }
+
+  .alert-box strong { color: var(--orange); }
+
+  /* Notion fields table accent */
+  .notion-field-type {
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-weight: 600;
+  }
+  .type-select  { background: rgba(96,165,250,0.15); color: var(--blue); }
+  .type-text    { background: rgba(167,139,250,0.15); color: var(--purple); }
+  .type-date    { background: rgba(245,158,11,0.15); color: var(--yellow); }
+  .type-check   { background: rgba(34,197,94,0.15); color: var(--green); }
+
+  @media (max-width: 900px) {
+    .track-grid { grid-template-columns: 1fr 1fr; }
+    .grid-2 { grid-template-columns: 1fr; }
+    .grid-3 { grid-template-columns: 1fr 1fr; }
+    .grid-4 { grid-template-columns: 1fr 1fr; }
+    main { padding: 20px; }
+    header { padding: 20px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Channel Router v1.0 — Architecture Summary</h1>
+  <div class="subtitle">Decision #39 · AI Sales OS v8.3 · scripts/automation/channel_router.py · 2026-04-18</div>
+  <div class="badges">
+    <span class="badge badge-orange">v1.0</span>
+    <span class="badge badge-green">Active</span>
+    <span class="badge badge-blue">EO + Contractors</span>
+    <span class="badge badge-purple">WhatsApp · Phone · Notion Tasks</span>
+  </div>
+</header>
+
+<main>
+
+<!-- ── Problem Statement ─────────────────────────────────────────────────── -->
+<section>
+  <h2>Problem Statement</h2>
+  <p>
+    Decision #38 (Pipeline Orchestration Layer v1.0) added routing guards to <code>auto_tasks.py</code> and <code>auto_sequence.py</code>
+    that correctly block EO (Engineering Offices) and Contractor contacts from Apollo-native automation.
+    EO contacts are WhatsApp-first with personal Gmail addresses. Contractors are call-first.
+    Neither should receive generic Apollo email sequences.
+  </p>
+  <p>
+    <strong>The gap:</strong> after Decision #38, these contacts became operational no-ops — blocked from automation
+    but receiving <em>no alternative execution path</em>. The system had routing visibility but no execution engine
+    for the non-Apollo pipelines.
+  </p>
+  <p>
+    <code>channel_router.py</code> closes this gap: it classifies every EO and Contractor contact into one of four
+    actionable tracks, then either creates a Notion task (Mode A) or exports operator-ready WhatsApp/phone queues (Mode B).
+  </p>
+</section>
+
+<!-- ── 4-Track Classification ─────────────────────────────────────────────── -->
+<section>
+  <h2>4-Track Classification</h2>
+
+  <div class="alert-box">
+    <strong>Short-circuit evaluation order:</strong> A → D → B → C (default).
+    Track D (Bad Data) is evaluated <em>before</em> B/C to prevent wasted outreach on contacts with missing channels.
+  </div>
+
+  <div class="track-grid">
+    <div class="track-card track-a">
+      <div class="track-label">A</div>
+      <div class="track-name">Direct Reply</div>
+      <div class="track-detail">
+        Contact has responded: <code>contact_responded = True</code> OR
+        <code>outreach_status ∈ {Meeting Booked, Replied, Interested}</code><br><br>
+        Highest priority — they engaged with us.
+      </div>
+      <div class="track-sla">⚡ SLA: 4 hours</div>
+    </div>
+    <div class="track-card track-b">
+      <div class="track-label">B</div>
+      <div class="track-name">Interested</div>
+      <div class="track-detail">
+        Positive signal without explicit reply: <code>email_opened = True</code> OR
+        <code>outreach_status ∈ {In Sequence, Sent, Opened}</code><br><br>
+        High priority — warm signal, needs follow-up.
+      </div>
+      <div class="track-sla">📅 SLA: 24 hours</div>
+    </div>
+    <div class="track-card track-c">
+      <div class="track-label">C</div>
+      <div class="track-name">Stale Re-engage</div>
+      <div class="track-detail">
+        Default track for all other contacts with a valid channel.
+        No outreach signals, but data is intact.<br><br>
+        Medium priority — initial contact attempt.
+      </div>
+      <div class="track-sla">🔄 SLA: 72 hours</div>
+    </div>
+    <div class="track-card track-d">
+      <div class="track-label">D</div>
+      <div class="track-name">Bad Data</div>
+      <div class="track-detail">
+        No usable channel found after resolution:
+        <code>email_bounced = True</code> OR DNC flag OR no phone AND no email.<br><br>
+        Data recovery — flag for manual cleanup.
+      </div>
+      <div class="track-sla">🔧 SLA: 48 hours</div>
+    </div>
+  </div>
+</section>
+
+<!-- ── Channel Resolution ─────────────────────────────────────────────────── -->
+<section>
+  <h2>Channel Resolution</h2>
+  <p>Each source pipeline has a preferred channel hierarchy. Resolution is deterministic — no AI involvement.</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Pipeline Source</th>
+        <th>Primary Channel</th>
+        <th>Fallback</th>
+        <th>Channel Value</th>
+        <th>Notes</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>EO</strong> (Engineering Offices)</td>
+        <td><span class="pill pill-wa">WhatsApp</span></td>
+        <td><span class="pill pill-email">Email</span></td>
+        <td><code>https://wa.me/{normalized_phone}</code></td>
+        <td>Saudi phone normalization applied (see below)</td>
+      </tr>
+      <tr>
+        <td><strong>Contractors</strong> (Muqawil)</td>
+        <td><span class="pill pill-phone">Phone</span></td>
+        <td><span class="pill pill-email">Email</span></td>
+        <td>Raw phone number</td>
+        <td>Mobile → Work → Corporate → Home → Other</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>Saudi Phone Normalization (WhatsApp deep links)</h3>
+  <div class="code-block">05xxxxxxxx       →  96605xxxxxxxx   (local mobile format)
+009665xxxxxxxx  →  9665xxxxxxxx    (IDD prefix stripped)
++9665xxxxxxxx   →  9665xxxxxxxx    (+ prefix stripped)
+9665xxxxxxxx    →  9665xxxxxxxx    (already correct, no change)</div>
+  <p style="margin-top:8px;">Result is appended to <code>https://wa.me/</code> to form a direct WhatsApp link.</p>
+</section>
+
+<!-- ── Execution Modes ────────────────────────────────────────────────────── -->
+<section>
+  <h2>Execution Modes</h2>
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title">Mode A — Create Notion Task</div>
+      <p>For each eligible contact, creates a Notion task in the Tasks DB. Contact-level dedup: checks for any open task (Status ≠ Completed) linked to the same contact with the same task type. If one exists, skips.</p>
+      <p>Task includes: bilingual Arabic/English message template, SLA due date, CPS context, task owner from Primary Company Owner → Contact Owner fallback.</p>
+      <p><strong>Activate:</strong> default mode (runs with <code>--execute</code>)</p>
+    </div>
+    <div class="card">
+      <div class="card-title">Mode B — Export Queues</div>
+      <p>Exports two operator-ready queue files:</p>
+      <ul style="color:#c0bac8;font-size:12px;padding-left:18px;line-height:1.9;">
+        <li><code>data/channel_router_whatsapp_queue.json</code> — EO contacts</li>
+        <li><code>data/channel_router_whatsapp_queue.csv</code> — UTF-8-sig for Excel</li>
+        <li><code>data/channel_router_call_queue.json</code> — Contractor contacts</li>
+        <li><code>data/channel_router_call_queue.csv</code> — UTF-8-sig for Excel</li>
+      </ul>
+      <p><strong>Activate:</strong> <code>--queues-only</code> flag</p>
+    </div>
+  </div>
+</section>
+
+<!-- ── Notion Writebacks ──────────────────────────────────────────────────── -->
+<section>
+  <h2>Notion Writebacks (4 New Contact Fields)</h2>
+
+  <div class="alert-box">
+    <strong>Required setup:</strong> These 4 fields must be added to the Contacts DB in Notion before the first <code>--execute</code> run.
+    The script writes them but cannot create properties via the Notion API.
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Field Name</th>
+        <th>Type</th>
+        <th>Values</th>
+        <th>Purpose</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>Follow-up Track</code></td>
+        <td><span class="notion-field-type type-select">select</span></td>
+        <td>A · B · C · D</td>
+        <td>Classifier output — drives operator prioritization in Notion views</td>
+      </tr>
+      <tr>
+        <td><code>Next Best Action</code></td>
+        <td><span class="notion-field-type type-text">rich_text</span></td>
+        <td>Free text</td>
+        <td>Human-readable next action string (e.g. "Send WhatsApp follow-up via wa.me/…")</td>
+      </tr>
+      <tr>
+        <td><code>Next Action Due</code></td>
+        <td><span class="notion-field-type type-date">date</span></td>
+        <td>ISO datetime</td>
+        <td>SLA deadline computed from track (A=+4h, B=+24h, C=+72h, D=+48h)</td>
+      </tr>
+      <tr>
+        <td><code>Automation Eligible</code></td>
+        <td><span class="notion-field-type type-check">checkbox</span></td>
+        <td>True / False</td>
+        <td>False if Track D (bad data, no channel). True for A/B/C. Enables downstream automation filtering.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ── Task Type Options Required ────────────────────────────────────────── -->
+<section>
+  <h2>Required Notion Task Type Options</h2>
+  <p>The following values must be added as select options to the <code>Task Type</code> field in the Tasks DB:</p>
+
+  <table>
+    <thead>
+      <tr><th>Task Type</th><th>Track</th><th>Channel</th><th>Priority</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>Priority Call</code></td>
+        <td><span style="color:var(--green);font-weight:700;">A</span> (Contractor) · <span style="color:var(--green);font-weight:700;">A</span> (EO escalation)</td>
+        <td><span class="pill pill-phone">Phone</span></td>
+        <td>Critical</td>
+      </tr>
+      <tr>
+        <td><code>WhatsApp Follow-up</code></td>
+        <td><span style="color:var(--green);font-weight:700;">A</span> / <span style="color:var(--blue);font-weight:700;">B</span> (EO)</td>
+        <td><span class="pill pill-wa">WhatsApp</span></td>
+        <td>Critical / High</td>
+      </tr>
+      <tr>
+        <td><code>Re-engagement</code></td>
+        <td><span style="color:var(--yellow);font-weight:700;">C</span></td>
+        <td><span class="pill pill-wa">WhatsApp</span> / <span class="pill pill-phone">Phone</span></td>
+        <td>Medium</td>
+      </tr>
+      <tr>
+        <td><code>Data Recovery</code></td>
+        <td><span style="color:var(--red);font-weight:700;">D</span></td>
+        <td>—</td>
+        <td>Medium</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ── Message Templates ──────────────────────────────────────────────────── -->
+<section>
+  <h2>Bilingual Message Templates</h2>
+  <p>Fixed templates keyed by <code>(track, channel)</code>. Not AI-generated — deterministic and auditable. Placeholders: <code>{name}</code>, <code>{company}</code>.</p>
+
+  <table>
+    <thead>
+      <tr><th>Track</th><th>Channel</th><th>Language</th><th>Template (abbreviated)</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><span style="color:var(--green);font-weight:700;">A</span></td>
+        <td><span class="pill pill-wa">WhatsApp</span></td>
+        <td>Arabic 🇸🇦</td>
+        <td>مرحباً {name}، شكراً على ردكم. يسعدنا تحديد وقت مناسب للحديث…</td>
+      </tr>
+      <tr>
+        <td><span style="color:var(--green);font-weight:700;">A</span></td>
+        <td><span class="pill pill-phone">Phone</span></td>
+        <td>English</td>
+        <td>Calling back {name} at {company} — they responded to our outreach…</td>
+      </tr>
+      <tr>
+        <td><span style="color:var(--blue);font-weight:700;">B</span></td>
+        <td><span class="pill pill-wa">WhatsApp</span></td>
+        <td>Arabic 🇸🇦</td>
+        <td>مرحباً {name}، نتابع معكم بخصوص استفساركم عن خدمات مُحيد…</td>
+      </tr>
+      <tr>
+        <td><span style="color:var(--blue);font-weight:700;">B</span></td>
+        <td><span class="pill pill-phone">Phone</span></td>
+        <td>English</td>
+        <td>Calling {name} at {company} — they showed interest…</td>
+      </tr>
+      <tr>
+        <td><span style="color:var(--yellow);font-weight:700;">C</span></td>
+        <td><span class="pill pill-wa">WhatsApp</span></td>
+        <td>Arabic 🇸🇦</td>
+        <td>مرحباً {name}، هذا تواصل من فريق مُحيد للتجارة الخارجية…</td>
+      </tr>
+      <tr>
+        <td><span style="color:var(--yellow);font-weight:700;">C</span></td>
+        <td><span class="pill pill-phone">Phone</span></td>
+        <td>English</td>
+        <td>Re-engaging {name} at {company} — initial contact attempt…</td>
+      </tr>
+      <tr>
+        <td><span style="color:var(--red);font-weight:700;">D</span></td>
+        <td>Any</td>
+        <td>English</td>
+        <td>[DATA RECOVERY] Contact {name} at {company} — flag for manual data cleanup…</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ── CLI Reference ──────────────────────────────────────────────────────── -->
+<section>
+  <h2>Command Reference</h2>
+  <div class="code-block"># Dry-run (DEFAULT — safe, no writes)
+python automation/channel_router.py
+
+# Execute — create tasks + write back to Notion
+python automation/channel_router.py --execute
+
+# Export queues only (JSON + CSV, no tasks)
+python automation/channel_router.py --queues-only
+
+# Tasks only (no queue export)
+python automation/channel_router.py --tasks-only
+
+# Filter by track
+python automation/channel_router.py --execute --track A
+python automation/channel_router.py --execute --track B
+
+# Filter by source pipeline
+python automation/channel_router.py --execute --source EO
+python automation/channel_router.py --execute --source Contractor
+
+# Limit for testing
+python automation/channel_router.py --execute --limit 10
+
+# Include Conflict-Hold contacts (requires explicit flag)
+python automation/channel_router.py --execute --force-under-review</div>
+</section>
+
+<!-- ── Stats + Monitoring ─────────────────────────────────────────────────── -->
+<section>
+  <h2>Stats + Monitoring</h2>
+  <p>Writes <code>scripts/automation/last_channel_router_stats.json</code> after each run. Consumed by <code>monitoring/health_check.py</code>.</p>
+
+  <div class="grid-2">
+    <div>
+      <h3>Stats Keys</h3>
+      <table>
+        <thead><tr><th>Key</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>total_evaluated</code></td><td>Total contacts processed</td></tr>
+          <tr><td><code>eo_contacts</code></td><td>Engineering Offices contacts</td></tr>
+          <tr><td><code>contractor_contacts</code></td><td>Contractor contacts</td></tr>
+          <tr><td><code>track_a/b/c/d</code></td><td>Count per track</td></tr>
+          <tr><td><code>tasks_created</code></td><td>Tasks successfully created</td></tr>
+          <tr><td><code>tasks_skipped_dedup</code></td><td>Skipped — open task exists</td></tr>
+          <tr><td><code>tasks_errors</code></td><td>Task creation failures</td></tr>
+          <tr><td><code>writebacks_ok/failed</code></td><td>Notion field writeback results</td></tr>
+          <tr><td><code>queue_eo_rows</code></td><td>Rows in WhatsApp queue export</td></tr>
+          <tr><td><code>queue_contractor_rows</code></td><td>Rows in call queue export</td></tr>
+          <tr><td><code>skipped_conflict</code></td><td>Routing Authority = Conflict-Hold</td></tr>
+          <tr><td><code>skipped_missing_channel</code></td><td>No phone AND no email</td></tr>
+          <tr><td><code>errors</code></td><td>General errors</td></tr>
+          <tr><td><code>elapsed_seconds</code></td><td>Total runtime</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div>
+      <h3>Health Check Alerts</h3>
+      <table>
+        <thead><tr><th>Condition</th><th>Level</th><th>Alert</th></tr></thead>
+        <tbody>
+          <tr><td><code>errors > 0</code></td><td style="color:var(--yellow);">WARNING</td><td>General errors in log</td></tr>
+          <tr><td><code>tasks_errors > 0</code></td><td style="color:var(--yellow);">WARNING</td><td>Task creation failures</td></tr>
+          <tr><td><code>writebacks_failed > 0</code></td><td style="color:var(--yellow);">WARNING</td><td>Notion writeback failures</td></tr>
+          <tr><td>Track D &gt; 10% of total</td><td style="color:var(--yellow);">WARNING</td><td>High bad-data rate</td></tr>
+          <tr><td><code>skipped_missing_channel > 0</code></td><td style="color:var(--blue);">INFO</td><td>Contacts need data cleanup</td></tr>
+          <tr><td>Track distribution</td><td style="color:var(--blue);">INFO</td><td>Always shown when total &gt; 0</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ── Dedup Logic ────────────────────────────────────────────────────────── -->
+<section>
+  <h2>Dedup Logic vs auto_tasks.py</h2>
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title">auto_tasks.py (Apollo pipeline)</div>
+      <p>Company-level dedup: one open task per <strong>company</strong> per task type. All contacts at the company are listed in the task context.</p>
+      <p><em>Reason: Apollo automation operates at the account level — one call covers all contacts at a company.</em></p>
+    </div>
+    <div class="card">
+      <div class="card-title">channel_router.py (EO + Contractor)</div>
+      <p>Contact-level dedup: one open task per <strong>contact</strong> per task type. WhatsApp messages go to individuals, not companies.</p>
+      <p><em>Reason: EO/Contractor outreach is personal and direct — each contact gets their own WhatsApp or call.</em></p>
+    </div>
+  </div>
+</section>
+
+<!-- ── Backwards Compatibility ───────────────────────────────────────────── -->
+<section>
+  <h2>Backwards Compatibility + Guard Logic</h2>
+
+  <p>All orchestration guards pass through cleanly when orchestration fields are empty (contacts that haven't been through <code>pipeline_orchestrator.py</code> yet):</p>
+
+  <table>
+    <thead><tr><th>Guard Condition</th><th>Effect When Empty</th></tr></thead>
+    <tbody>
+      <tr><td><code>Primary Pipeline ≠ Apollo</code></td><td>Empty field → guard does not fire → contact passes through</td></tr>
+      <tr><td><code>Routing Authority = Conflict-Hold</code></td><td>Empty field → not Conflict-Hold → passes through</td></tr>
+      <tr><td><code>Execution Mode = Paused/Manual-Only</code></td><td>Empty field → not Paused → passes through</td></tr>
+      <tr><td><code>Preferred Channel = WhatsApp</code></td><td>Resolved by source inference at runtime</td></tr>
+    </tbody>
+  </table>
+
+  <p style="margin-top:14px;">The <code>Next Best Engine</code> field (set by <code>pipeline_orchestrator.py</code>) is the primary fetch filter — the script queries contacts where <code>Next Best Engine = "channel_router"</code>. Before the orchestrator runs, this field is empty, so no contacts are fetched and the script exits cleanly with 0 records processed.</p>
+</section>
+
+<!-- ── Rollout Order ──────────────────────────────────────────────────────── -->
+<section>
+  <h2>Recommended Rollout Order</h2>
+  <ol style="color:#c0bac8;font-size:12px;padding-left:22px;line-height:2.2;">
+    <li>Add 4 new fields to Notion Contacts DB: <code>Follow-up Track</code> (select), <code>Next Best Action</code> (text), <code>Next Action Due</code> (date), <code>Automation Eligible</code> (checkbox)</li>
+    <li>Add 4 new Task Type options to Tasks DB: <code>Priority Call</code>, <code>WhatsApp Follow-up</code>, <code>Re-engagement</code>, <code>Data Recovery</code></li>
+    <li>Run <code>pipeline_orchestrator.py --dry-run</code> to confirm EO / Contractor contacts are tagged with <code>Next Best Engine = channel_router</code></li>
+    <li>Run <code>pipeline_orchestrator.py --execute</code> to write orchestration fields</li>
+    <li>Run <code>python automation/channel_router.py</code> (dry-run) to verify contact counts and track distribution</li>
+    <li>Review dry-run output — check track breakdown, confirm channel resolution, review Track D count</li>
+    <li>Run <code>python automation/channel_router.py --queues-only</code> — open CSV files and validate WhatsApp links and phone numbers</li>
+    <li>Run <code>python automation/channel_router.py --execute --limit 5</code> — test task creation with 5 contacts</li>
+    <li>Verify 5 tasks in Notion Tasks DB, confirm writeback fields populated on contacts</li>
+    <li>Run <code>python automation/channel_router.py --execute</code> — full production run</li>
+  </ol>
+</section>
+
+<!-- ── Validation Checklist ───────────────────────────────────────────────── -->
+<section>
+  <h2>Pre-Run Validation Checklist</h2>
+  <ul class="checklist">
+    <li><span class="check-icon">✓</span> Notion Contacts DB has <code>Follow-up Track</code> (select), <code>Next Best Action</code> (rich_text), <code>Next Action Due</code> (date), <code>Automation Eligible</code> (checkbox)</li>
+    <li><span class="check-icon">✓</span> Tasks DB has task type options: <code>Priority Call</code>, <code>WhatsApp Follow-up</code>, <code>Re-engagement</code>, <code>Data Recovery</code></li>
+    <li><span class="check-icon">✓</span> <code>pipeline_orchestrator.py</code> has run and tagged EO/Contractor contacts with <code>Next Best Engine = channel_router</code></li>
+    <li><span class="check-icon">✓</span> <code>NOTION_API_KEY</code> set in <code>scripts/.env</code></li>
+    <li><span class="check-icon">✓</span> <code>NOTION_DATABASE_ID_CONTACTS</code> and <code>NOTION_DATABASE_ID_TASKS</code> set in <code>scripts/.env</code></li>
+    <li><span class="check-icon">✓</span> Dry-run passes with expected contact count (&gt; 0 if orchestrator has run)</li>
+    <li><span class="check-icon">✓</span> Track distribution reviewed — Track D should be &lt; 10% of total</li>
+    <li><span class="check-icon">✓</span> WhatsApp queue CSV opened and links validated manually for 3+ contacts</li>
+    <li><span class="warn-icon">⚠</span> If Track D &gt; 10%: run data cleanup on EO/Contractor records before executing tasks</li>
+    <li><span class="warn-icon">⚠</span> If <code>skipped_missing_channel</code> &gt; 5: add phone numbers to those contacts in Notion before re-running</li>
+  </ul>
+</section>
+
+<!-- ── Known Gaps ─────────────────────────────────────────────────────────── -->
+<section>
+  <h2>Known Gaps + Future Work</h2>
+  <table>
+    <thead><tr><th>Gap</th><th>Impact</th><th>Planned Fix</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>Channel Router not yet in GitHub Actions daily pipeline</td>
+        <td>Must be run manually</td>
+        <td>Add as optional Job 2 step with <code>continue-on-error</code> when EO/Contractor pipeline is fully activated</td>
+      </tr>
+      <tr>
+        <td>No outcome loop for channel_router tasks</td>
+        <td><code>outcome_tracker.py</code> only handles Apollo tasks — channel router tasks have no outcome feedback path</td>
+        <td>Extend <code>outcome_tracker.py</code> to handle <code>Automation Type = Channel Router</code> tasks</td>
+      </tr>
+      <tr>
+        <td>WhatsApp sends are manual (operator copies link)</td>
+        <td>Not fully automated — operator must click and send</td>
+        <td>WhatsApp Business API integration (Phase 4)</td>
+      </tr>
+      <tr>
+        <td>Track D contacts need manual data cleanup workflow</td>
+        <td>Bad data accumulates without systematic remediation</td>
+        <td>Add <code>--report-bad-data</code> mode that exports Track D contacts to CSV with specific missing fields flagged</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ── Decision #39 ───────────────────────────────────────────────────────── -->
+<section>
+  <h2>Decision #39 — Channel Router v1.0</h2>
+  <div class="card" style="border-color:rgba(245,124,30,0.4);">
+    <p style="color:#d4c8e0;font-size:13px;line-height:1.8;">
+      <strong style="color:var(--orange);">Problem:</strong> After Decision #38 (Pipeline Orchestration Layer v1.0), EO and Contractor contacts were correctly blocked from Apollo-native automation (<code>auto_tasks</code>, <code>auto_sequence</code>) but received no alternative execution path. The system had routing visibility but no execution engine for non-Apollo pipelines.
+    </p>
+    <p style="color:#d4c8e0;font-size:13px;line-height:1.8;margin-top:10px;">
+      <strong style="color:var(--orange);">Solution:</strong> Built <code>scripts/automation/channel_router.py</code> as the execution engine for EO + Contractor contacts. 4-track deterministic classifier (A=Direct Reply, B=Interested, C=Stale Re-engage, D=Bad Data). Two execution modes: Mode A creates Notion tasks, Mode B exports WhatsApp/phone queues as JSON + CSV. Saudi phone normalization for WhatsApp deep links. Bilingual Arabic/English templates. Contact-level dedup. Notion writeback (4 new fields). Dry-run default. Health check integration.
+    </p>
+    <p style="color:#d4c8e0;font-size:13px;line-height:1.8;margin-top:10px;">
+      <strong style="color:var(--orange);">New constants in <code>core/constants.py</code>:</strong> <code>FIELD_FOLLOWUP_TRACK</code>, <code>FIELD_NEXT_BEST_ACTION</code>, <code>FIELD_NEXT_ACTION_DUE</code>, <code>FIELD_AUTOMATION_ELIGIBLE</code>, <code>CR_TRACK_*</code> values + labels, SLA hours per track, task types, <code>CR_TASK_PRIORITIES</code>, <code>CR_MESSAGE_TEMPLATES</code> dict keyed by <code>(track, channel)</code>.
+    </p>
+    <p style="color:#6b646f;font-size:11px;margin-top:12px;">Decision #39 · 2026-04-18 · AI Sales OS v8.3</p>
+  </div>
+</section>
+
+</main>
+
+<footer style="border-top:1px solid var(--border);padding:16px 40px;color:#6b646f;font-size:11px;text-align:center;">
+  AI Sales OS v8.3 · Channel Router v1.0 · Decision #39 · Generated 2026-04-18
+</footer>
+
+</body>
+</html>

@@ -3,26 +3,30 @@
 **مواصفات Notion v2.0 + Lead Inbox + Today Page + خطة 14 يوم.**
 **مرجع التصميم الفني للتنفيذ.**
 
-الإصدار: v2.0 (**Today Page: v0.1 Bootstrap Mode**)
-آخر تحديث: 2026-04-10
+الإصدار: v8.0 — Activation-First (خرج من Bootstrap Mode)
+آخر تحديث: 2026-04-17
 
 ---
 
-## ⚠️ تحديث 2026-04-10 — Bootstrap Mode Pivot
+## ✅ تحديث 2026-04-17 — Activation-First Mode (v8.0)
 
-صفحة "اليوم" التي وُصفت في القسم 3 بنسخة v1.0 **لم تعد النسخة الحية**. بعد بناء Lead Inbox (Day 2) تبيّن أن النظام الخلفي (auto_tasks, opportunity_manager) **لم يُشغَّل فعليًا**، ولا توجد Tasks أو Opportunities حقيقية في قواعد البيانات.
+النظام خرج من **Bootstrap Mode** إلى **Activation-First Mode**. تم حل المشكلة الجذرية التي كانت تمنع النظام من إنشاء مهام أو تسجيل sequences:
 
-**القرار:** تم ترقية صفحة "اليوم" إلى **v0.1 Bootstrap Mode** — 6 أقسام تعتمد فقط على Lead Inbox. المواصفات الكاملة في `notion/v2/today_page/schema.md` (v0.1). القسم 3 أدناه محفوظ كمرجع تاريخي لـ v1.0 الذي سيُعاد تفعيله عند استيفاء معايير الترقية (انظر RUNBOOK.md → "معايير الترقية من v0.1 إلى v1.0").
+**التغييرات الرئيسية (Decision #35 + #36):**
+- إزالة شرط `emailer_campaign_ids` من contact filter — الآن يكفي owner + email
+- تغيير `--gate strict` إلى `--gate audit` — البوابة تُسجّل ولا تمنع
+- تخفيض `CPS_MIN_COMPONENTS` من 2 إلى 1 — الشركات بمكوّن واحد تحصل على CPS حقيقي
+- إضافة Sparse-Data Cap — يمنع تضخم CPS عند نقص البيانات
 
-**الأقسام الحية في Bootstrap Mode:**
-1. 📥 Leads جديدة (Lead Inbox, Status=New)
-2. 🔍 Leads تحت المراجعة (Status=Review)
-3. ✅ Leads مؤهلة وجاهزة للنقل (Status=Qualified)
-4. 🚚 Leads نُقلت إلى CRM (Status=Moved)
+**الأقسام الحية الآن (v1.0 — مُعاد تفعيلها):**
+1. 📞 اتصل اليوم (من Tasks DB — Urgent Call + Strategic Email)
+2. ✉️ تابع اليوم (من Tasks DB — Follow-up + Scheduled Call)
+3. 💼 الصفقات (من Opportunities DB)
+4. 📥 Leads جديدة (Lead Inbox — لا يزال يعمل بالتوازي)
 5. 🎯 تركيز اليوم (قائمة يدوية)
 6. 📝 ملاحظات اليوم (toggle)
 
-**ما لم يتغيّر:** Lead Inbox (القسم 2) + Sidebar (القسم 1) + Background DBs + خطة 14 يوم (مع تعديل Day 3 لإنتاج Bootstrap Mode بدل v1.0).
+**ما لم يتغيّر:** Lead Inbox (القسم 2) + Sidebar (القسم 1) + Background DBs.
 
 ---
 

@@ -33,14 +33,14 @@ python core/daily_sync.py --mode backfill --days 365
 # المزامنة الكاملة (كل السجلات — 2-4 ساعات)
 python core/daily_sync.py --mode full
 
-# المزامنة مع بوابة الحوكمة (صارم)
-python core/daily_sync.py --mode incremental --days 7 --gate strict
+# المزامنة مع بوابة الحوكمة (تدقيق — الوضع الافتراضي v8.0)
+python core/daily_sync.py --mode incremental --days 7 --gate audit
 
 # المزامنة مع بوابة الحوكمة (مراجعة)
 python core/daily_sync.py --mode incremental --days 7 --gate review
 
-# المزامنة مع بوابة الحوكمة (تدقيق فقط — لا يمنع)
-python core/daily_sync.py --mode incremental --days 7 --gate audit
+# المزامنة مع بوابة الحوكمة (صارم — يمنع الشركات غير المؤهلة)
+python core/daily_sync.py --mode incremental --days 7 --gate strict
 
 # ─────────────────────────────────────────────────────
 # 2. الإثراء (Enrichment) — إشارات النية والتحليل
@@ -136,6 +136,18 @@ python scoring/score_calibrator.py --apply
 
 # تصدير تحليل المعايرة
 python scoring/score_calibrator.py --export
+
+# حساب أولوية الشركات (CPS Decision Layer v7.0)
+python scoring/company_priority_scorer.py --execute
+
+# CPS — معاينة
+python scoring/company_priority_scorer.py --dry-run
+
+# CPS — إعادة حساب الكل
+python scoring/company_priority_scorer.py --execute --force
+
+# CPS — تحديد العدد
+python scoring/company_priority_scorer.py --execute --limit 50
 
 # ─────────────────────────────────────────────────────
 # 4. الأتمتة (Automation) — المهام والتسلسلات

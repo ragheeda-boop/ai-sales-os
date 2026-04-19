@@ -1,0 +1,38 @@
+{
+  "version": "2.0",
+  "last_updated": null,
+  "operating_mode": "safe_operator",
+  "run_history": {
+    "last_run": null,
+    "healthy_streak": 0,
+    "total_runs": 0,
+    "last_anomaly": null
+  },
+  "budgets": {
+    "daily_task_budget": 30,
+    "daily_sequence_budget": 25,
+    "daily_enrichment_budget": 50,
+    "tasks_used_today": 0,
+    "sequences_used_today": 0,
+    "enrichments_used_today": 0,
+    "budget_level": "starter"
+  },
+  "trends": {
+    "tasks_7day_avg": 0,
+    "sequences_7day_avg": 0,
+    "contacts_synced_7day_avg": 0,
+    "replies_7day_total": 0,
+    "meetings_7day_total": 0,
+    "meetings_consecutive_zero_days": 0,
+    "replies_consecutive_zero_days": 0,
+    "trend_direction": "stable"
+  },
+  "revenue_signals": {
+    "last_reply_date": null,
+    "last_meeting_date": null,
+    "last_opportunity_date": null,
+    "replies_this_week": 0,
+    "meetings_this_week": 0,
+    "opportunities_this_week": 0
+  }
+}

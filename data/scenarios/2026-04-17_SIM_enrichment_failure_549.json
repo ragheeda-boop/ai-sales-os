@@ -1,0 +1,31 @@
+{
+  "type": "simulation",
+  "date": "2026-04-17",
+  "scenario": "S3: Enrichment Failed for 549 Accounts (REAL — From Last Full Sync)",
+  "trigger_rule": "R2",
+  "trigger_condition": {
+    "enrichment_attempted": 549,
+    "enrichment_success": 0,
+    "enrichment_failed": 549,
+    "enrichment_skipped": 14906,
+    "mode": "full",
+    "total_accounts": 15455
+  },
+  "operator_state_at_trigger": {
+    "operating_mode": "safe_operator",
+    "budget_level": "starter"
+  },
+  "v3_response_chain": {
+    "step_1_entrypoint": "ai-sales-os-entry classifies as OPERATION → governance check → loads state",
+    "step_2_observability": "R2 fires: enrichment_failed > 50% of enrichment_attempted (549/549 = 100% failure). Classification: WARNING (would be CRITICAL if >50% of total accounts, but 549/15455 = 3.6% of total)",
+    "step_3_maturity": "Learning phase (total_runs < 7). R2 evaluated with softer threshold per maturity rules → still WARNING at 100% failure of attempted",
+    "step_4_diagnosis": "flow-diagnostics-engine Layer 2 check. 549 accounts attempted enrichment, all failed. Likely cause: Apollo rate limiting during full sync (0.3s between requests + exponential backoff was insufficient for 549 sequential requests). Cache was empty (first run).",
+    "step_5_fix_classification": "fix_class=SEMI-AUTO. fix_boundary=SAFE-AUTO-FIX. Fix: re-run with --enrich-mode force --enrich-limit 50 (throttled batch, within enrichment budget of 50).",
+    "step_6_action": "Operator runs: python core/daily_sync.py --mode incremental --enrich-mode force --enrich-limit 50. This re-enriches 50 of the 549 failed accounts with conservative rate limiting.",
+    "step_7_observe": "After run: check enrichment_success > 0 in new stats. If success: schedule 10 more batches of 50 (total 500) over subsequent days. If still failing: ESCALATE (Apollo API issue).",
+    "step_8_verify": "Read enrichment stats → confirm enrichment_success > 0. Update operator_state.json."
+  },
+  "expected_outcome": "50 accounts successfully enriched per run. Over 11 daily runs, all 549 accounts enriched. Industry/Employees/Revenue fields populated → lead scores improve → more HOT/WARM contacts → more tasks created.",
+  "actual_outcome": "SIMULATION — enrichment re-run pending",
+  "lesson": "Full sync enrichment is too aggressive (549 sequential API calls). Use --enrich-limit 50 per run and batch over multiple days. The 30-day cache prevents redundant calls once enrichment succeeds."
+}

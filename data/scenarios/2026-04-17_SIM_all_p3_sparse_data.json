@@ -1,0 +1,32 @@
+{
+  "type": "simulation",
+  "date": "2026-04-17",
+  "scenario": "S1: All Companies P3 — Sparse CPS Data (REAL — Current Production State)",
+  "trigger_rule": "R5",
+  "trigger_condition": {
+    "p1": 0,
+    "p2": 0,
+    "p3": 87,
+    "scored": 87,
+    "skipped": 15984,
+    "mode": "dry-run"
+  },
+  "operator_state_at_trigger": {
+    "operating_mode": "safe_operator",
+    "budget_level": "starter",
+    "healthy_streak": 0,
+    "total_runs": 0
+  },
+  "v3_response_chain": {
+    "step_1_entrypoint": "ai-sales-os-entry classifies as OPERATION → loads operator_state.json → operating_mode=safe_operator",
+    "step_2_observability": "system-observability computes health: Pipeline=12 (stale stats), DataFlow=5 (no sync stats), Scoring=10 (scored>0 but all P3), Execution=5 (skipped_p3_no_task=12), Revenue=3 (sequences running). TOTAL=35 → RED",
+    "step_3_maturity": "total_runs=0 → LEARNING phase. R5 (all P3) evaluated as INFO not CRITICAL (expected for sparse data in learning phase)",
+    "step_4_diagnosis": "flow-diagnostics-engine checks scenario memory → no prior scenarios. Runs Layer 5 diagnosis: CPS scored 87 companies, all P3. Root cause: only 1 CPS component populated per company (Firmographic Fit). Sparse-data cap at 65 prevents P1. Companies with strong firmographic fit CAN reach P2 (50-65 CPS).",
+    "step_5_fix_classification": "Root cause is data maturity, not misconfiguration. Fix: v8.0 already set CPS_MIN_COMPONENTS=1 and added sparse-data cap. The first LIVE pipeline run (not dry-run) should produce P2 companies. fix_boundary=SAFE-AUTO-FIX (re-run CPS without --dry-run)",
+    "step_6_action": "Operator runs company_priority_scorer.py without --dry-run flag (within budget, reversible). Expected: some companies reach P2 based on firmographic fit alone.",
+    "step_7_verify": "Re-read last_cps_stats.json → check p2 > 0"
+  },
+  "expected_outcome": "P2 companies appear (companies with strong firmographic fit score 50-65 CPS with sparse-data cap). Tasks created for P2 companies in next auto_tasks run.",
+  "actual_outcome": "SIMULATION — pending first live run",
+  "lesson": "In learning phase, all-P3 is expected when only 1 CPS component is populated. The sparse-data cap (Decision #36) is the correct solution. Do not escalate as CRITICAL during learning phase."
+}

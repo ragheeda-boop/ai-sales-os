@@ -1,6 +1,6 @@
 ---
 name: action-engine-builder
-description: "Build, operate, and improve the Action Engine (auto_tasks.py) and Action Ready logic for AI Sales OS. Use this skill when the user talks about creating tasks automatically, task automation, SLA enforcement, Action Ready conditions, follow-up tasks, HOT lead actions, task creation rules, overdue tasks, or anything about converting lead scores into actionable sales tasks. Also trigger for 'why wasn't a task created for this contact?' or 'how does the Action Engine work?'"
+description: "Build, operate, and improve the Action Engine (auto_tasks.py v3.0 CPS-Driven) and Action Ready logic for AI Sales OS. Use this skill when the user talks about creating tasks automatically, task automation, SLA enforcement, Action Ready conditions, follow-up tasks, CPS priority tiers, P1/P2/P3 routing, task creation rules, overdue tasks, or anything about converting lead scores or company priority scores into actionable sales tasks. Also trigger for 'why wasn't a task created for this contact/company?' or 'how does the Action Engine work?'"
 ---
 
 # Action Engine Builder — AI Sales OS
@@ -10,15 +10,18 @@ You build and operate the system that converts intelligence (lead scores) into a
 ## Architecture
 
 ```
-lead_score.py → action_ready_updater.py → auto_tasks.py
-     ↓                    ↓                      ↓
-  Writes Score     Sets Action Ready      Creates Tasks
-  + Lead Tier      (5 conditions)         in Tasks DB
+scripts/scoring/lead_score.py → scripts/scoring/action_ready_updater.py → scripts/scoring/company_priority_scorer.py → scripts/automation/auto_tasks.py
+          ↓                                   ↓                                          ↓                                          ↓
+    Writes Score                    Sets Action Ready                        CPS Decision Layer v7.0                      Creates Tasks
+    + Lead Tier                     (5 conditions)                        (CPS + Priority Tier P1/P2/P3                   in Tasks DB
+                                                                          + Best Contact + Next Action)
 ```
 
-The scripts run in this exact order. Running auto_tasks before action_ready_updater would use stale data.
+The scripts run in this exact order. Running `auto_tasks` before `action_ready_updater` or `company_priority_scorer` would use stale data.
 
-## Action Ready Logic (`action_ready_updater.py`)
+**Activation-First (v8.0 — Decision #35):** Pre-outreach contacts (owner + email, no prior campaign required) now flow through scoring and into task creation. The v4.4 gate requiring `emailer_campaign_ids` was removed — it was the root cause of 0 tasks, 0 sequences, and all-P3 scores.
+
+## Action Ready Logic (`scripts/scoring/action_ready_updater.py`)
 
 A contact becomes Action Ready = True only when ALL 5 conditions pass:
 
@@ -34,53 +37,62 @@ The updater fetches all contacts with Lead Score >= 50, evaluates each one, and 
 
 **Commands:**
 ```bash
-python action_ready_updater.py          # update all scored contacts
-python action_ready_updater.py --dry-run  # show what would change
+python scripts/scoring/action_ready_updater.py          # update all scored contacts
+python scripts/scoring/action_ready_updater.py --dry-run  # show what would change
 ```
 
-## Task Creation Logic (`auto_tasks.py`)
+## Task Creation Logic (`scripts/automation/auto_tasks.py` — v3.0 CPS-Driven)
 
-### Priority Rules
+### CPS Priority Rules (Primary — v3.0)
 
-| Tier | Min Score | Priority | Action | Channel | SLA |
-|------|-----------|----------|--------|---------|-----|
-| HOT | >= 80 | Critical | CALL | Phone | 24 hours |
-| WARM | >= 50 | High | FOLLOW-UP | Email | 48 hours |
+Tasks are routed by **Company Priority Score (CPS) Priority Tier**, not directly by Lead Tier. AI Action Type (from the company's `Next Action` field) selects the task variant within each tier.
+
+| Priority Tier | AI Action Type | Priority | Task Type | Channel | SLA |
+|---------------|---------------|----------|-----------|---------|-----|
+| **P1** | default | Critical | **Urgent Call** | Phone | 24 hours |
+| **P1** | Email | Critical | **Strategic Email** | Email | 24 hours |
+| **P2** | default | High | **Follow-up** | Email | 48 hours |
+| **P2** | Call | High | **Scheduled Call** | Phone | 48 hours |
+| **P3** | — | — | No task created | — | — |
+
+**Legacy Fallback (when CPS data absent):** Falls back to Lead Tier routing — HOT (score >= 80) → Critical / Urgent Call / 24h; WARM (score >= 50) → High / Follow-up / 48h.
 
 ### Task Creation Flow
 
-1. Fetch all contacts where `Action Ready = True` AND `Lead Score >= 50`, sorted by score descending
-2. Load all open tasks (Status != "Completed") and build set of Contact IDs with existing tasks
-3. For each contact:
-   - Skip if Do Not Call = True
-   - Skip if Outreach Status in OUTREACH_BLOCKED
-   - Skip if already has an open task (duplicate prevention)
-   - Find matching priority rule
-   - Create task with: Title, Priority, Status (Not Started), Due Date, Task Type, Context (why this lead), Description, Expected Outcome, Auto Created = True, Automation Type = "Lead Scoring", Trigger Rule, Contact relation, Company relation
+1. Fetch Action Ready contacts; group by company
+2. For each company, extract CPS data (Priority Tier, Next Action, AI Call Hook, Action Owner)
+3. Route to CPS rule — skip P3 companies (no task created)
+4. **Company-level dedup:** check Tasks DB for any open task (Status != "Completed") linked to the same **company** with the same task type — if found, skip the company entirely
+5. Select best-scored contact as primary; list all company contacts in task context
+6. Determine Task Owner: CPS Action Owner → Primary Company Owner → Contact Owner fallback
+7. Create task with CPS context: CPS score, Priority Tier, Priority Reason, AI Call Hook, all contacts at company
 
 ### What Gets Written to Tasks DB
 
 ```python
 {
-    "Task Title": "CALL: {name} — {company}",  # or "FOLLOW-UP: ..."
+    "Task Title": "CALL: {company} — {best contact name}",  # or "FOLLOW-UP: ..." / "Strategic Email: ..."
     "Priority": "Critical" | "High",
     "Status": {"status": {"name": "Not Started"}},  # STATUS type, not select!
     "Due Date": today + SLA hours,
-    "Task Type": "Follow-up",
-    "Context": "Lead Score: 95/100 | Tier: HOT | Seniority: C-Suite | ...",
-    "Description": "Auto-generated task for HOT lead. Action: CALL via Phone.",
+    "Task Type": "Urgent Call" | "Strategic Email" | "Follow-up" | "Scheduled Call",
+    "Context": "CPS: 72 | Tier: P1 | Best Contact: {name} (Score: 85) | ...",
+    "Description": "CPS Priority: P1 | Reason: {priority_reason}\nAI Call Hook: {hook}\nContacts: ...",
     "Expected Outcome": "Schedule a meeting or demo within 24 hours",
     "Auto Created": True,
     "Automation Type": "Lead Scoring",
-    "Trigger Rule": "Score >= 80 AND Action Ready = True",
-    "Contact": [relation to contact],
-    "Company": [relation to company if available]
+    "Trigger Rule": "CPS >= 75 AND Action Ready = True",
+    "Task Owner": "Ibrahim" | "Ragheed" | "Soha",
+    "Owner Source": "Company Primary" | "Contact Owner",
+    "Company Stage at Creation": "{current stage}",
+    "Contact": [relation to best contact],
+    "Company": [relation to company]
 }
 ```
 
 ### Duplicate Prevention
 
-Before creating any task, checks if the contact already has an open task (Status != "Completed"). If yes, skips entirely. This prevents task spam.
+Before creating any task, checks if the **company** already has an open task (Status != "Completed") with the same task type. If yes, the company is skipped. Dedup is at the **company level**, not the contact level — this is a key v5.0+ rule.
 
 ### Overdue Detection
 
@@ -88,10 +100,10 @@ Before creating any task, checks if the contact already has an open task (Status
 
 **Commands:**
 ```bash
-python auto_tasks.py                  # create tasks for all Action Ready contacts
-python auto_tasks.py --dry-run        # show what would be created
-python auto_tasks.py --limit 20       # limit to first N (testing)
-python auto_tasks.py --mark-overdue   # only check overdue tasks
+python scripts/automation/auto_tasks.py                  # create tasks for all Action Ready contacts
+python scripts/automation/auto_tasks.py --dry-run        # show what would be created
+python scripts/automation/auto_tasks.py --limit 20       # limit to first N (testing)
+python scripts/automation/auto_tasks.py --mark-overdue   # only check overdue tasks
 ```
 
 ## When Building or Modifying

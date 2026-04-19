@@ -359,7 +359,7 @@ def sync_engagement_to_notion(dry_run: bool = False) -> Dict:
                     "POST",
                     f"{APOLLO_BASE_URL}/contacts/search",
                     json={
-                        "id": [contact["apollo_id"]],
+                        "contact_ids": [contact["apollo_id"]],
                         "per_page": 1,
                     },
                 )

@@ -24,7 +24,7 @@ except ImportError:
 # ── Config ────────────────────────────────────────────────────────────────────
 BASE_DIR    = Path(__file__).parent
 ROOT_DIR    = BASE_DIR.parent
-ENV_PATH    = ROOT_DIR / "💻 CODE" / "Phase 3 - Sync" / ".env"
+ENV_PATH    = BASE_DIR.parent.parent.parent / "scripts" / ".env"
 INPUT_FILE  = BASE_DIR / "cleaned_contractors.json"
 OUTPUT_FILE = BASE_DIR / "cleaned_contractors.json"          # update in-place
 BACKUP_FILE = BASE_DIR / "cleaned_contractors_pre_apollo.json"

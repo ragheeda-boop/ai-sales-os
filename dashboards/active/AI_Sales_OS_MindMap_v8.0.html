@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>AI Sales OS v6.2 — System Mind Map</title>
+<title>AI Sales OS v8.0 — System Mind Map</title>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
 
@@ -299,7 +299,7 @@ body::before {
   <h1>AI Sales <span>OS</span></h1>
   <div class="subtitle">Autonomous Sales Operating System — System Architecture Mind Map</div>
   <div class="badges">
-    <span class="badge version">v6.2</span>
+    <span class="badge version">v8.0</span>
     <span class="badge scripts">27 Scripts &middot; 8 Modules</span>
     <span class="badge date">April 2026</span>
   </div>
@@ -389,7 +389,7 @@ body::before {
       <span class="card-count">5 scripts</span>
     </div>
     <ul class="script-list">
-      <li><span class="fbadge active">ACTIVE</span><span class="fname">daily_sync.py</span> <span class="fdesc">v5.1 &mdash; Apollo &rarr; Notion sync engine</span></li>
+      <li><span class="fbadge active">ACTIVE</span><span class="fname">daily_sync.py</span> <span class="fdesc">v8.0 &mdash; Apollo &rarr; Notion sync (Activation-First)</span></li>
       <li><span class="fbadge active">ACTIVE</span><span class="fname">constants.py</span> <span class="fdesc">Unified field names &amp; thresholds</span></li>
       <li><span class="fbadge active">ACTIVE</span><span class="fname">notion_helpers.py</span> <span class="fdesc">Shared Notion API utilities</span></li>
       <li><span class="fbadge active">ACTIVE</span><span class="fname">doc_sync_checker.py</span> <span class="fdesc">Documentation drift validator</span></li>
@@ -408,7 +408,7 @@ body::before {
       <li><span class="fbadge active">ACTIVE</span><span class="fname">lead_score.py</span> <span class="fdesc">v1.5 &mdash; Score + Tier + Sort Score</span></li>
       <li><span class="fbadge active">ACTIVE</span><span class="fname">score_calibrator.py</span> <span class="fdesc">Self-learning weight calibration</span></li>
       <li><span class="fbadge active">ACTIVE</span><span class="fname">action_ready_updater.py</span> <span class="fdesc">5-condition Action Ready gate</span></li>
-      <li><span class="fbadge active">ACTIVE</span><span class="fname">ai_decision_engine.py</span> <span class="fdesc">AI-powered lead prioritization</span></li>
+      <li><span class="fbadge active">ACTIVE</span><span class="fname">company_priority_scorer.py</span> <span class="fdesc">Decision Layer v7.0 &mdash; CPS + Priority Tier</span></li>
     </ul>
   </div>
 
@@ -420,14 +420,10 @@ body::before {
       <span class="card-count">8 scripts</span>
     </div>
     <ul class="script-list">
-      <li><span class="fbadge active">ACTIVE</span><span class="fname">auto_tasks.py</span> <span class="fdesc">v2.0 &mdash; Company-centric task engine</span></li>
+      <li><span class="fbadge active">ACTIVE</span><span class="fname">auto_tasks.py</span> <span class="fdesc">v3.0 &mdash; CPS-Driven task engine</span></li>
       <li><span class="fbadge active">ACTIVE</span><span class="fname">auto_sequence.py</span> <span class="fdesc">Apollo sequence enrollment</span></li>
       <li><span class="fbadge active">ACTIVE</span><span class="fname">outcome_tracker.py</span> <span class="fdesc">Task &rarr; Contact outcome loop</span></li>
       <li><span class="fbadge active">ACTIVE</span><span class="fname">lead_inbox_mover.py</span> <span class="fdesc">v0.2 &mdash; Lead Inbox &rarr; CRM</span></li>
-      <li><span class="fbadge active">ACTIVE</span><span class="fname">ai_action_executor.py</span> <span class="fdesc">AI-driven HOT lead outreach</span></li>
-      <li><span class="fbadge active">ACTIVE</span><span class="fname">ai_sequence_generator.py</span> <span class="fdesc">Personalized email sequences via AI</span></li>
-      <li><span class="fbadge active">ACTIVE</span><span class="fname">call_script_builder.py</span> <span class="fdesc">Context-aware call scripts</span></li>
-      <li><span class="fbadge active">ACTIVE</span><span class="fname">cleanup_overdue_tasks.py</span> <span class="fdesc">Legacy pre-v5.0 task cleanup</span></li>
     </ul>
   </div>
 
@@ -441,7 +437,6 @@ body::before {
     <ul class="script-list">
       <li><span class="fbadge active">ACTIVE</span><span class="fname">ingestion_gate.py</span> <span class="fdesc">v6.0 &mdash; Pre-entry validation</span></li>
       <li><span class="fbadge active">ACTIVE</span><span class="fname">data_governor.py</span> <span class="fdesc">v6.1 &mdash; Audit + archive + freshness guard</span></li>
-      <li><span class="fbadge active">ACTIVE</span><span class="fname">archive_unqualified.py</span> <span class="fdesc">Archive contacts without owner/email</span></li>
       <li><span class="fbadge active">ACTIVE</span><span class="fname">audit_ownership.py</span> <span class="fdesc">Ownership gaps across 5 DBs</span></li>
       <li><span class="fbadge onetime">ONE-TIME</span><span class="fname">fix_seniority.py</span> <span class="fdesc">&quot;C suite&quot; &rarr; &quot;C-Suite&quot; migration</span></li>
       <li><span class="fbadge admin">DANGER</span><span class="fname">full_reset_notion.py</span> <span class="fdesc">Full Notion DB wipe (dev only)</span></li>
@@ -749,7 +744,7 @@ body::before {
   <div class="phase-row">
     <div class="phase-dot done"></div>
     <div class="phase-name">Phase 3.8: MODULAR</div>
-    <div class="phase-detail">v6.0 &rarr; v6.2 &mdash; 8-module architecture + safe execution + governance guards</div>
+    <div class="phase-detail">v6.0 &rarr; v8.0 &mdash; 8-module architecture + Decision Layer + Activation-First</div>
     <div class="phase-status done">COMPLETE</div>
   </div>
   <div class="phase-row">
@@ -829,7 +824,7 @@ body::before {
 
 <!-- ═══════════════ FOOTER ═══════════════ -->
 <div class="footer">
-  <span class="brand-footer">MUHIDE</span> &middot; AI Sales OS v6.2 &middot; April 2026<br>
+  <span class="brand-footer">MUHIDE</span> &middot; AI Sales OS v8.0 &middot; April 2026<br>
   <span style="font-size:0.9em;">27 Scripts &middot; 8 Modules &middot; 7 Databases &middot; 12 Skills &middot; Fully Autonomous</span>
 </div>
 

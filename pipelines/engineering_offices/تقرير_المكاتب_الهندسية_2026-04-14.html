@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>تقرير المكاتب الهندسية — أبريل 2026</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; background: #0f1117; color: #e2e8f0; direction: rtl; }
+  .header { background: linear-gradient(135deg, #1a1f2e 0%, #0d1117 100%); border-bottom: 2px solid #F57C1E; padding: 30px 40px; }
+  .header h1 { font-size: 28px; color: #F57C1E; margin-bottom: 6px; }
+  .header .sub { color: #94a3b8; font-size: 14px; }
+  .header .badge { display: inline-block; background: #1e3a2f; color: #4ade80; border: 1px solid #4ade80; border-radius: 20px; padding: 4px 14px; font-size: 12px; margin-top: 10px; }
+  .container { max-width: 1200px; margin: 0 auto; padding: 30px 20px; }
+
+  /* KPIs */
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 15px; margin-bottom: 30px; }
+  .kpi { background: #1a1f2e; border-radius: 12px; padding: 20px; text-align: center; border: 1px solid #2d3748; }
+  .kpi .num { font-size: 36px; font-weight: 700; line-height: 1; }
+  .kpi .label { font-size: 12px; color: #94a3b8; margin-top: 6px; }
+  .kpi.green .num  { color: #4ade80; }
+  .kpi.orange .num { color: #F57C1E; }
+  .kpi.blue .num   { color: #60a5fa; }
+  .kpi.red .num    { color: #f87171; }
+  .kpi.yellow .num { color: #fbbf24; }
+  .kpi.gray .num   { color: #94a3b8; }
+
+  /* Sections */
+  .section { background: #1a1f2e; border-radius: 12px; padding: 25px; margin-bottom: 25px; border: 1px solid #2d3748; }
+  .section h2 { font-size: 18px; color: #F57C1E; margin-bottom: 18px; display: flex; align-items: center; gap: 10px; }
+  .section h2 span.icon { font-size: 22px; }
+
+  /* Pipeline funnel */
+  .funnel { display: flex; flex-direction: column; gap: 8px; }
+  .funnel-row { display: flex; align-items: center; gap: 12px; }
+  .funnel-bar-wrap { flex: 1; background: #0d1117; border-radius: 6px; height: 32px; overflow: hidden; }
+  .funnel-bar { height: 100%; border-radius: 6px; display: flex; align-items: center; padding: 0 12px; font-size: 13px; font-weight: 600; color: #fff; transition: width 0.3s; }
+  .funnel-label { width: 160px; font-size: 13px; color: #cbd5e1; text-align: right; }
+  .funnel-count { width: 50px; text-align: center; font-weight: 700; color: #e2e8f0; }
+
+  /* Tables */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { background: #0d1117; color: #94a3b8; padding: 10px 12px; text-align: right; font-weight: 600; border-bottom: 1px solid #2d3748; }
+  td { padding: 9px 12px; border-bottom: 1px solid #1e2533; }
+  tr:hover td { background: #1e2533; }
+  .tag { display: inline-block; padding: 2px 10px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+  .tag-replied   { background: #1e3a2f; color: #4ade80; }
+  .tag-interested{ background: #1c2f1a; color: #86efac; }
+  .tag-bounced   { background: #3b1212; color: #f87171; }
+  .tag-stale     { background: #2a2118; color: #fbbf24; }
+  .tag-sent      { background: #172033; color: #60a5fa; }
+
+  /* Two col */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 768px) { .two-col { grid-template-columns: 1fr; } }
+
+  /* Stats row */
+  .stat-row { display: flex; justify-content: space-between; align-items: center; padding: 9px 0; border-bottom: 1px solid #1e2533; }
+  .stat-row:last-child { border: none; }
+  .stat-row .label { color: #94a3b8; font-size: 13px; }
+  .stat-row .value { font-weight: 600; font-size: 14px; }
+
+  /* Timeline */
+  .timeline { position: relative; padding-right: 20px; }
+  .timeline::before { content: ''; position: absolute; right: 6px; top: 0; bottom: 0; width: 2px; background: #2d3748; }
+  .tl-item { position: relative; padding-bottom: 18px; padding-right: 25px; }
+  .tl-item::before { content: ''; position: absolute; right: -1px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: #F57C1E; border: 2px solid #0f1117; }
+  .tl-date { font-size: 11px; color: #64748b; margin-bottom: 3px; }
+  .tl-title { font-size: 13px; color: #e2e8f0; }
+  .tl-sub { font-size: 12px; color: #94a3b8; margin-top: 2px; }
+
+  /* Alert box */
+  .alert { border-radius: 8px; padding: 14px 18px; margin-bottom: 20px; display: flex; gap: 12px; align-items: flex-start; }
+  .alert-green  { background: #0a2018; border: 1px solid #4ade80; }
+  .alert-orange { background: #1f1208; border: 1px solid #F57C1E; }
+  .alert-blue   { background: #0a1628; border: 1px solid #60a5fa; }
+  .alert-red    { background: #1f0808; border: 1px solid #f87171; }
+  .alert .icon  { font-size: 18px; flex-shrink: 0; }
+  .alert .text  { font-size: 13px; line-height: 1.6; }
+  .alert .text strong { color: #fff; }
+
+  .progress-bar { background: #0d1117; border-radius: 6px; height: 8px; overflow: hidden; margin-top: 8px; }
+  .progress-fill { height: 100%; border-radius: 6px; }
+
+  .chip { display: inline-block; background: #1e2533; border-radius: 4px; padding: 2px 8px; font-size: 11px; margin: 2px; color: #94a3b8; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>📐 تقرير المكاتب الهندسية — مكاتب هندسية</h1>
+  <div class="sub">تحليل شامل للحملة التسويقية | قاعدة بيانات نوشن: b85c24be6aa941a395dc33fd1c5f566a</div>
+  <div style="margin-top:10px; display:flex; gap:10px; flex-wrap:wrap;">
+    <span class="badge">✅ Apollo Sync مكتمل</span>
+    <span style="display:inline-block; background:#1e2d40; color:#60a5fa; border:1px solid #60a5fa; border-radius:20px; padding:4px 14px; font-size:12px;">📅 14 أبريل 2026</span>
+    <span style="display:inline-block; background:#2a1c0a; color:#F57C1E; border:1px solid #F57C1E; border-radius:20px; padding:4px 14px; font-size:12px;">🔄 714 سجل محدَّث</span>
+  </div>
+</div>
+
+<div class="container">
+
+  <!-- ALERTS -->
+  <div class="alert alert-green">
+    <div class="icon">🌟</div>
+    <div class="text">
+      <strong>59 مكتب أبدوا اهتمامًا:</strong> 7 ردوا مباشرة عبر الإيميل، و52 علّمهم Apollo بـ "scheduled appointment / interested" — هؤلاء أولوية قصوى للمتابعة الفورية.
+    </div>
+  </div>
+  <div class="alert alert-orange">
+    <div class="icon">⚠️</div>
+    <div class="text">
+      <strong>603 مكتب أكملوا كل مراحل السيكوانس (4 رسائل) دون رد</strong> — مرحلة Stale — Re-engage جاهزة، تحتاج إستراتيجية تواصل جديدة أو قناة مختلفة (واتساب/اتصال مباشر).
+    </div>
+  </div>
+  <div class="alert alert-red">
+    <div class="icon">❌</div>
+    <div class="text">
+      <strong>47 إيميل bounced (مرتجع) و20 spam blocked:</strong> تحتاج مراجعة وإيجاد إيميلات بديلة أو التواصل عبر الجوال.
+    </div>
+  </div>
+
+  <!-- KPIs -->
+  <div class="kpi-grid">
+    <div class="kpi blue"><div class="num">734</div><div class="label">إجمالي المكاتب في نوشن</div></div>
+    <div class="kpi blue"><div class="num">731</div><div class="label">في Apollo Sequence</div></div>
+    <div class="kpi green"><div class="num">714</div><div class="label">مربوط Apollo ↔ Notion</div></div>
+    <div class="kpi green"><div class="num">59</div><div class="label">مهتمون / Replied</div></div>
+    <div class="kpi yellow"><div class="num">375</div><div class="label">Stale — Re-engage</div></div>
+    <div class="kpi red"><div class="num">67</div><div class="label">Bounced / Spam</div></div>
+    <div class="kpi orange"><div class="num">8.1%</div><div class="label">معدل الاستجابة</div></div>
+    <div class="kpi orange"><div class="num">36.5%</div><div class="label">معدل الفتح (Email Opened)</div></div>
+  </div>
+
+  <!-- FUNNEL -->
+  <div class="section">
+    <h2><span class="icon">🔽</span> قمع التحويل — Pipeline Funnel</h2>
+    <div class="funnel">
+      <div class="funnel-row">
+        <div class="funnel-label">إجمالي المكاتب</div>
+        <div class="funnel-bar-wrap"><div class="funnel-bar" style="width:100%; background:#1e3a5f;">734 مكتب هندسي</div></div>
+        <div class="funnel-count">734</div>
+      </div>
+      <div class="funnel-row">
+        <div class="funnel-label">📤 أُرسل لهم إيميل</div>
+        <div class="funnel-bar-wrap"><div class="funnel-bar" style="width:88%; background:#1e4060;">649 تم إرسال الإيميل</div></div>
+        <div class="funnel-count">649</div>
+      </div>
+      <div class="funnel-row">
+        <div class="funnel-label">👁️ فتحوا الإيميل</div>
+        <div class="funnel-bar-wrap"><div class="funnel-bar" style="width:36%; background:#1a4a3a;">267 (36.5%)</div></div>
+        <div class="funnel-count">267</div>
+      </div>
+      <div class="funnel-row">
+        <div class="funnel-label">💬 ردوا أو أبدوا اهتمام</div>
+        <div class="funnel-bar-wrap"><div class="funnel-bar" style="width:8%; background:#1a5c2a;">59 (8.1%)</div></div>
+        <div class="funnel-count">59</div>
+      </div>
+      <div class="funnel-row">
+        <div class="funnel-label">📞 ردوا مباشرة (Email)</div>
+        <div class="funnel-bar-wrap"><div class="funnel-bar" style="width:1%; background:#0d5c1a; min-width:60px;">7 ردوا</div></div>
+        <div class="funnel-count">7</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- STAGE BREAKDOWN -->
+  <div class="two-col">
+    <div class="section">
+      <h2><span class="icon">📊</span> توزيع المراحل في Apollo</h2>
+      <div class="stat-row"><span class="label">Approaching (جارٍ التواصل)</span><span class="value" style="color:#60a5fa">623</span></div>
+      <div class="stat-row"><span class="label">Interested ★</span><span class="value" style="color:#4ade80">55</span></div>
+      <div class="stat-row"><span class="label">Cold</span><span class="value" style="color:#94a3b8">32</span></div>
+      <div class="stat-row"><span class="label">Replied ★</span><span class="value" style="color:#4ade80">4</span></div>
+      <div class="stat-row"><span class="label">Bad Data (بيانات خاطئة)</span><span class="value" style="color:#f87171">12</span></div>
+      <div class="stat-row"><span class="label">Unresponsive</span><span class="value" style="color:#fbbf24">5</span></div>
+    </div>
+    <div class="section">
+      <h2><span class="icon">📬</span> سبب إيقاف السيكوانس</h2>
+      <div class="stat-row"><span class="label">أكمل جميع المراحل (4 رسائل)</span><span class="value" style="color:#94a3b8">603</span></div>
+      <div class="stat-row"><span class="label">Interested / Scheduled ★</span><span class="value" style="color:#4ade80">52</span></div>
+      <div class="stat-row"><span class="label">Spam Blocked</span><span class="value" style="color:#f87171">20</span></div>
+      <div class="stat-row"><span class="label">Likely to Bounce (لم يُرسل)</span><span class="value" style="color:#f87171">19</span></div>
+      <div class="stat-row"><span class="label">Invalid MX Record</span><span class="value" style="color:#f87171">14</span></div>
+      <div class="stat-row"><span class="label">Bounced (مرتجع فعلي)</span><span class="value" style="color:#ef4444">12</span></div>
+      <div class="stat-row"><span class="label">Replied ★</span><span class="value" style="color:#4ade80">7</span></div>
+    </div>
+  </div>
+
+  <!-- REPLIED — TOP PRIORITY -->
+  <div class="section">
+    <h2><span class="icon">💬</span> الردود المباشرة — 7 ردوا عبر الإيميل (أولوية قصوى)</h2>
+    <table>
+      <thead>
+        <tr><th>الإيميل</th><th>الاسم</th><th>الجهة</th><th>آخر نشاط</th><th>الحالة</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>m.altamim@icloud.com</td><td>Mohammed Altamim</td><td>—</td><td>2026-03-25</td><td><span class="tag tag-replied">رد مباشر</span></td></tr>
+        <tr><td>mn_1000@hotmail.com</td><td>Mohamed Nasser</td><td>—</td><td>2026-01-26</td><td><span class="tag tag-replied">رد مباشر</span></td></tr>
+        <tr><td>mr.almahamed@gmail.com</td><td>Hamad Almahamed</td><td>—</td><td>2026-01-12</td><td><span class="tag tag-replied">رد مباشر</span></td></tr>
+        <tr><td>taregalyafioffice@gmail.com</td><td>Ahmad Alnaqib</td><td>Egypt</td><td>2026-01-10</td><td><span class="tag tag-replied">رد مباشر</span></td></tr>
+        <tr><td>hashbool2010@yahoo.com</td><td>—</td><td>—</td><td>2026-01-08</td><td><span class="tag tag-replied">رد مباشر</span></td></tr>
+        <tr><td>k.aljarbou4@gmail.com</td><td>—</td><td>—</td><td>2026-01-07</td><td><span class="tag tag-replied">رد مباشر</span></td></tr>
+        <tr><td>abdulhakim@almohadded.com.sa</td><td>—</td><td>almohadded.com.sa</td><td>2025-12-31</td><td><span class="tag tag-replied">رد مباشر</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- INTERESTED -->
+  <div class="section">
+    <h2><span class="icon">⭐</span> مهتمون — 52 مكتب (Apollo: Scheduled / Interested)</h2>
+    <table>
+      <thead>
+        <tr><th>الإيميل</th><th>الاسم / الجهة</th><th>آخر نشاط</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>hesham@afayl.com</td><td>Afayl Engineering Consultants</td><td>2025-12-30</td></tr>
+        <tr><td>info@maeen-eng.com</td><td>Maeen Engineering Consultancy</td><td>2025-12-30</td></tr>
+        <tr><td>info@hma.sa</td><td>Hani Mohammed Aseeri Engineering</td><td>2025-12-30</td></tr>
+        <tr><td>eng.rayanhakeem@gmail.com</td><td>Rayan Hakeem Engineering Consultants</td><td>2025-12-30</td></tr>
+        <tr><td>fpr@lewaneng.com</td><td>Lewan Engineering Company</td><td>2025-12-30</td></tr>
+        <tr><td>anmat@anmatgrp.com</td><td>anmatgrp.com</td><td>2025-12-30</td></tr>
+        <tr><td>contact@c-bloc.co</td><td>C-BLOC</td><td>2025-12-30</td></tr>
+        <tr><td>info@sembawa.com</td><td>SEMBAWA</td><td>2025-12-30</td></tr>
+        <tr><td>alahmadi@saudmsce.com</td><td>saudmsce.com</td><td>2025-12-30</td></tr>
+        <tr><td>z@aaq.com.sa</td><td>Munshaat Global Holding</td><td>2025-12-30</td></tr>
+        <tr><td>dhme@alqotr.sa</td><td>Alqotr</td><td>2025-12-30</td></tr>
+        <tr><td>office@arkanaltasmim.net</td><td>arkanaltasmim.net</td><td>2025-12-30</td></tr>
+        <tr><td>gm@hazem-cec.com</td><td>hazem-cec.com</td><td>2025-12-30</td></tr>
+        <tr><td colspan="3" style="color:#64748b; text-align:center; padding:10px;">... و 39 آخرين (إجمالي 52 مهتم)</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- NOTION DB STATUS -->
+  <div class="section">
+    <h2><span class="icon">🗄️</span> حالة قاعدة بيانات نوشن (بعد التحديث الكامل)</h2>
+    <div class="two-col">
+      <div>
+        <h3 style="font-size:14px; color:#94a3b8; margin-bottom:12px;">Follow-up Stage</h3>
+        <div class="stat-row"><span class="label">⭐ Replied — Qualifying</span><span class="value" style="color:#4ade80">~59</span></div>
+        <div class="stat-row"><span class="label">♻️ Stale — Re-engage</span><span class="value" style="color:#fbbf24">~375</span></div>
+        <div class="stat-row"><span class="label">✉️ Email Sent — Waiting</span><span class="value" style="color:#60a5fa">~200</span></div>
+        <div class="stat-row"><span class="label">👁️ Opened — No Reply</span><span class="value" style="color:#94a3b8">~267</span></div>
+        <div class="stat-row"><span class="label">❌ Disqualified / Bounced</span><span class="value" style="color:#f87171">~65</span></div>
+        <div class="stat-row"><span class="label">📋 Not Started</span><span class="value" style="color:#64748b">~48</span></div>
+      </div>
+      <div>
+        <h3 style="font-size:14px; color:#94a3b8; margin-bottom:12px;">Sequence Status (محدَّث)</h3>
+        <div class="stat-row"><span class="label">✅ Finished (أكمل السيكوانس)</span><span class="value" style="color:#94a3b8">662</span></div>
+        <div class="stat-row"><span class="label">❌ Bounced</span><span class="value" style="color:#f87171">47</span></div>
+        <div class="stat-row"><span class="label">⏸️ Paused / Failed</span><span class="value" style="color:#fbbf24">22</span></div>
+        <div style="margin-top:20px;">
+          <h3 style="font-size:14px; color:#94a3b8; margin-bottom:12px;">Data Quality</h3>
+          <div class="stat-row"><span class="label">📞 جوالات محدَّثة (+966)</span><span class="value" style="color:#4ade80">110</span></div>
+          <div class="stat-row"><span class="label">💬 WhatsApp Links</span><span class="value" style="color:#4ade80">243</span></div>
+          <div class="stat-row"><span class="label">🔗 Matched Apollo ID</span><span class="value" style="color:#4ade80">715 (97.3%)</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- WORK DONE TIMELINE -->
+  <div class="section">
+    <h2><span class="icon">🕐</span> ما تم إنجازه في هذه الجلسة</h2>
+    <div class="timeline">
+      <div class="tl-item">
+        <div class="tl-date">المرحلة 1</div>
+        <div class="tl-title">ربط Apollo IDs — apollo_csv_enrich.py</div>
+        <div class="tl-sub">715 سجل (97.3%) تم مطابقتهم مع Apollo Contact ID + Account ID + Match Confidence</div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-date">المرحلة 2</div>
+        <div class="tl-title">إثراء كامل — full_enrich.py</div>
+        <div class="tl-sub">717 سجل: أرقام الجوال + المالك + مؤشرات التفاعل + التواريخ + تصنيف الردود (مهتم/رفض/معلق)</div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-date">المرحلة 3</div>
+        <div class="tl-title">إصلاح التواريخ والجوالات — fix_dates_and_mobiles.py</div>
+        <div class="tl-sub">194 حقل تاريخ مُصلَح + 110 جوال نُظِّف وأُضيف له +966</div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-date">المرحلة 4</div>
+        <div class="tl-title">روابط WhatsApp — whatsapp_links.py</div>
+        <div class="tl-sub">243 رابط واتساب جديد مُضاف (wa.me/+966...)</div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-date">المرحلة 5</div>
+        <div class="tl-title">مزامنة Apollo الكاملة — full_apollo_sync_all.py</div>
+        <div class="tl-sub">714 سجل مُحدَّث: Sequence Status + Follow-up Stage + Last Activity Date + Bounced/Interested flags — 0 أخطاء</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- NEXT STEPS -->
+  <div class="section">
+    <h2><span class="icon">🚀</span> الخطوات التالية المقترحة</h2>
+    <div class="alert alert-green" style="margin-bottom:12px;">
+      <div class="icon">1️⃣</div>
+      <div class="text">
+        <strong>فوري — تواصل مع الـ 7 اللي ردوا (replied):</strong> راجع الردود في صندوق البريد + استجب للمهتمين منهم. هذه صفقات جاهزة.
+      </div>
+    </div>
+    <div class="alert alert-orange" style="margin-bottom:12px;">
+      <div class="icon">2️⃣</div>
+      <div class="text">
+        <strong>هذا الأسبوع — تواصل مع الـ 52 Interested عبر WhatsApp أو اتصال:</strong> علّمهم Apollo بـ "scheduled appointment" — يحتاجون متابعة مباشرة بدون إيميل.
+      </div>
+    </div>
+    <div class="alert alert-blue" style="margin-bottom:12px;">
+      <div class="icon">3️⃣</div>
+      <div class="text">
+        <strong>الشهر القادم — Re-engage campaign للـ 375 Stale:</strong> تصميم سيكوانس جديد مختلف (رسالة قصيرة + عرض محدد) أو تواصل WhatsApp.
+      </div>
+    </div>
+    <div class="alert alert-red">
+      <div class="icon">4️⃣</div>
+      <div class="text">
+        <strong>تنظيف البيانات — 47 bounced + 20 spam:</strong> ابحث عن إيميلات بديلة أو أرقام جوال للتواصل، أو احذف السجلات غير الصالحة.
+      </div>
+    </div>
+  </div>
+
+  <!-- FOOTER -->
+  <div style="text-align:center; padding:20px; color:#475569; font-size:12px;">
+    تقرير مُنشأ تلقائيًا | مكاتب هندسية Pipeline | 14 أبريل 2026 | MUHIDE AI Sales OS v8.0
+  </div>
+
+</div>
+</body>
+</html>

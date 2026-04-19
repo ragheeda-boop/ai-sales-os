@@ -49,50 +49,132 @@ from core.constants import (
     TIER_HOT, TIER_WARM,
     SCORE_HOT, SCORE_WARM,
     OUTREACH_BLOCKED,
+    # Company fields for composer visibility layer
+    FIELD_INDUSTRY, FIELD_EMPLOYEES, FIELD_COUNTRY,
+    FIELD_HEADCOUNT_GROWTH_12M, FIELD_COMPANY_NAME,
+    FIELD_PRIORITY_TIER,
     # AI Sales Actions
     FIELD_AI_ACTION_TYPE, FIELD_AI_EMAIL_SUBJECT,
     AI_ACTION_CALL, AI_ACTION_EMAIL, AI_ACTION_SEQUENCE, AI_ACTION_NONE,
+    # Pipeline Orchestration guards (v1.0)
+    FIELD_ROUTING_AUTHORITY, FIELD_PRIMARY_PIPELINE, FIELD_EXECUTION_MODE,
+    FIELD_PREFERRED_CHANNEL, FIELD_CONFLICT_STATUS,
+    ROUTING_AUTH_APOLLO_AUTO, ROUTING_AUTH_CONFLICT_HOLD,
+    PRIMARY_PIPELINE_APOLLO,
+    EXEC_MODE_PAUSED, EXEC_MODE_MANUAL,
+    CHANNEL_EMAIL, CHANNEL_WHATSAPP,
 )
+
+# ─── Message Composer (visibility layer, v0.1 — 2026-04-19) ─────────────────
+# Composer is visibility-only here: each enrollment calls compose() in dry-run
+# mode, token sources + body + warnings are logged and aggregated into
+# last_composer_stats.json. Apollo sequences remain the actual send path.
+# Composer failures are non-fatal and never block enrollment.
+try:
+    from automation.message_composer import (
+        compose as composer_compose,
+        compute_coverage as composer_compute_coverage,
+        write_stats as composer_write_stats,
+        _get_proof_library as composer_get_proof_library,
+        resolve_language as composer_resolve_language,
+    )
+    COMPOSER_AVAILABLE = True
+except Exception as _e:
+    COMPOSER_AVAILABLE = False
+    composer_compose = None
+    composer_compute_coverage = None
+    composer_write_stats = None
+    composer_get_proof_library = None
+    composer_resolve_language = None
+
+# ─── Composition Ledger (Revenue Feedback Loop v1.0 — 2026-04-19) ──────────
+# Append-only JSONL of every composer render. Wholly non-blocking: any failure
+# is swallowed inside record_composition() itself, but we also gate on the
+# import so that even a missing module never breaks enrollment.
+try:
+    from learning.composition_ledger import record_composition as ledger_record_composition
+    LEDGER_AVAILABLE = True
+except Exception:
+    LEDGER_AVAILABLE = False
+    ledger_record_composition = None
 
 NOTION_DATABASE_ID_COMPANIES = os.getenv("NOTION_DATABASE_ID_COMPANIES")
 
 
-def preload_company_ai_actions(company_ids: set) -> Dict[str, str]:
-    """Return {company_page_id: ai_action_type} for the given set.
+def preload_company_data(company_ids: set) -> Dict[str, Dict]:
+    """Return {company_page_id: {ai_action_type, name, industry, employees, country,
+                                   priority_tier, headcount_growth_12m}} for the given set.
 
-    Queries the Companies DB once and filters to requested IDs.
-    Only includes entries with a non-empty action type.
+    Fetches each company page individually via GET /pages/{id} — avoids
+    scanning the full 16K-company DB (Decision #31 pattern).
+
+    Same single GET that previously returned only AI Action Type now also
+    extracts the firmographic fields the message composer needs for visibility-
+    layer rendering. Zero extra API cost vs. the prior preload_company_ai_actions.
     """
     if not company_ids or not NOTION_DATABASE_ID_COMPANIES:
         return {}
-    out: Dict[str, str] = {}
-    cursor = None
-    while True:
-        body = {"page_size": 100}
-        if cursor:
-            body["start_cursor"] = cursor
+    out: Dict[str, Dict] = {}
+
+    def _select(props, key):
+        sel = (props.get(key) or {}).get("select")
+        return (sel or {}).get("name") or ""
+
+    def _number(props, key):
+        return (props.get(key) or {}).get("number")
+
+    def _title(props, key):
+        items = (props.get(key) or {}).get("title") or []
+        if not items:
+            return ""
+        seg = items[0]
+        return (seg.get("text") or {}).get("content") or seg.get("plain_text") or ""
+
+    def _rich(props, key):
+        items = (props.get(key) or {}).get("rich_text") or []
+        if not items:
+            return ""
+        seg = items[0]
+        return (seg.get("text") or {}).get("content") or seg.get("plain_text") or ""
+
+    def _country(props):
+        # Some company DBs use a select, others rich_text — try both
+        s = _select(props, FIELD_COUNTRY)
+        return s or _rich(props, FIELD_COUNTRY)
+
+    for pid in company_ids:
         rate_limiter.wait()
         try:
-            resp = notion_request(
-                "POST",
-                f"{NOTION_BASE_URL}/databases/{NOTION_DATABASE_ID_COMPANIES}/query",
-                json=body,
-            )
-            data = resp.json()
+            resp = notion_request("GET", f"{NOTION_BASE_URL}/pages/{pid}")
+            page = resp.json()
         except Exception as e:
-            logger.error(f"Error preloading company AI actions: {e}")
-            break
-        for page in data.get("results", []):
-            pid = page["id"]
-            if pid not in company_ids:
-                continue
-            sel = page.get("properties", {}).get(FIELD_AI_ACTION_TYPE, {}).get("select")
-            if sel and sel.get("name"):
-                out[pid] = sel["name"]
-        if not data.get("has_more"):
-            break
-        cursor = data.get("next_cursor")
+            logger.warning(f"Error fetching company {pid}: {e}")
+            continue
+        props = page.get("properties", {}) or {}
+        out[pid] = {
+            "ai_action_type":       _select(props, FIELD_AI_ACTION_TYPE),
+            "name":                 _title(props, FIELD_COMPANY_NAME),
+            "industry":             _select(props, FIELD_INDUSTRY) or _rich(props, FIELD_INDUSTRY),
+            "employees":            _number(props, FIELD_EMPLOYEES),
+            "country":              _country(props),
+            "priority_tier":        _select(props, FIELD_PRIORITY_TIER),
+            "headcount_growth_12m": _number(props, FIELD_HEADCOUNT_GROWTH_12M),
+            "notion_page_id":       pid,
+        }
+    ai_count = sum(1 for v in out.values() if v.get("ai_action_type"))
+    logger.info(
+        f"  Company data loaded for {len(out)}/{len(company_ids)} companies "
+        f"({ai_count} with AI Action Type)"
+    )
     return out
+
+
+# Backwards-compat shim — anything else in the codebase that imports the old
+# function name still works and gets just the {pid: ai_action_type} mapping.
+def preload_company_ai_actions(company_ids: set) -> Dict[str, str]:
+    full = preload_company_data(company_ids)
+    return {pid: data.get("ai_action_type") or "" for pid, data in full.items()
+            if data.get("ai_action_type")}
 
 # ─── Config ──────────────────────────────────────────────────────────────────
 
@@ -146,6 +228,58 @@ FALLBACK_SEQUENCES = {
     "WARM": "69a8960eca0c91000df4f949",   # Sales Directors/Managers (All)
 }
 
+# ─── Arabic Scope Policy (v0.2 — 2026-04-19) ─────────────────────────────────
+# Step 5 controlled rollout: Arabic language routing is enabled ONLY for the
+# (industry, role) cells that have BOTH live proof and live impact-anchor coverage.
+# All other contacts force English regardless of name/title/country heuristics.
+#
+# Currently unlocked live cells (verified 2026-04-19 via composer audit):
+#   - banking : cfo   (PP-001 + impact_anchor:cfo__banking)
+#   - banking : legal (PP-003 + impact_anchor:legal__*)
+#   - retail  : coo   (PP-002 + impact_anchor:coo__retail)
+#
+# To expand: add (industry_bucket, role) tuple ONLY after a new proof point is
+# operator-signed and a matching impact_anchor is unblocked.
+ARABIC_ENABLED_CELLS = frozenset({
+    ("banking", "cfo"),
+    ("banking", "legal"),
+    ("retail",  "coo"),
+})
+
+# Apollo Arabic sequence IDs — placeholder scaffold. EMPTY until real Arabic
+# sequences are authored and created in Apollo. When populated, the enrollment
+# routing path will prefer the Arabic sequence over the English one for contacts
+# whose composer-resolved language == 'ar' AND whose (industry, role) is in
+# ARABIC_ENABLED_CELLS. Until then, Arabic-eligible contacts still enroll in the
+# default English sequence — composer-rendered Arabic preview is visibility-only.
+ARABIC_SEQUENCE_MAP: Dict[Tuple[str, str, str], str] = {
+    # ("HOT",  "cfo",   "banking"): "<arabic_sequence_id_pending>",
+    # ("HOT",  "legal", "banking"): "<arabic_sequence_id_pending>",
+    # ("HOT",  "coo",   "retail"):  "<arabic_sequence_id_pending>",
+    # ("WARM", "cfo",   "banking"): "<arabic_sequence_id_pending>",
+    # ("WARM", "legal", "banking"): "<arabic_sequence_id_pending>",
+    # ("WARM", "coo",   "retail"):  "<arabic_sequence_id_pending>",
+}
+
+
+def _industry_bucket_for_routing(industry: str) -> str:
+    """Mirror of message_composer._industry_bucket — keep in sync.
+    Maps Notion Industry strings to taxonomy buckets used by ARABIC_ENABLED_CELLS."""
+    raw = (industry or "").lower().strip()
+    aliases = {
+        "financial services": "financial_services",
+        "banking & finance":  "banking",
+        "banking and finance": "banking",
+        "information technology": "technology",
+        "it services":        "technology",
+    }
+    return aliases.get(raw, raw.replace(" ", "_") or "other")
+
+
+def is_arabic_eligible(industry: str, role: str) -> bool:
+    """Returns True ONLY for cells with verified live proof + impact coverage."""
+    return (_industry_bucket_for_routing(industry), (role or "").lower()) in ARABIC_ENABLED_CELLS
+
 # ─── Logging ─────────────────────────────────────────────────────────────────
 
 logging.basicConfig(
@@ -164,21 +298,29 @@ logger = logging.getLogger(__name__)
 def detect_role_category(seniority: str, title: str) -> str:
     """
     Detect role category from seniority + title.
-    Returns: 'ceo', 'cfo', 'sales', 'legal', or 'general'
+    Returns: 'ceo', 'cfo', 'coo', 'sales', 'legal', or 'general'
+
+    NOTE: Must stay in sync with message_composer._role_from_contact() — both are
+    consulted per contact (enrollment routing here, token resolution in composer).
     """
     title_lower = (title or "").lower()
     seniority_lower = (seniority or "").lower()
+
+    # CFO/Finance detection (check before CEO because "chief financial" could partial-match)
+    if any(kw in title_lower for kw in ["cfo", "chief financial", "finance director", "finance manager",
+                                         "financial controller", "treasurer", "comptroller", "accounting"]):
+        return "cfo"
+
+    # COO/Operations detection (added 2026-04-19 — required for retail:coo live cell)
+    if any(kw in title_lower for kw in ["coo", "chief operating", "head of operations",
+                                         "vp operations", "vp of operations", "operations director"]):
+        return "coo"
 
     # CEO/Owner/Founder detection
     if any(kw in title_lower for kw in ["ceo", "chief executive", "owner", "founder", "managing director", "president"]):
         return "ceo"
     if seniority_lower in ("owner", "founder"):
         return "ceo"
-
-    # CFO/Finance detection
-    if any(kw in title_lower for kw in ["cfo", "chief financial", "finance director", "finance manager",
-                                         "financial controller", "treasurer", "comptroller", "accounting"]):
-        return "cfo"
 
     # Legal/Compliance detection
     if any(kw in title_lower for kw in ["legal", "compliance", "counsel", "attorney", "lawyer",
@@ -385,6 +527,11 @@ def fetch_eligible_contacts(tier_filter: Optional[str] = None, limit: Optional[i
                 "outreach_status": outreach,
                 "company_ids": company_ids,
                 "has_ai_email": has_ai_email,
+                # Pipeline Orchestration fields (v1.0 — empty before orchestrator run)
+                "routing_authority":  get_select(FIELD_ROUTING_AUTHORITY),
+                "primary_pipeline":   get_select(FIELD_PRIMARY_PIPELINE),
+                "execution_mode":     get_select(FIELD_EXECUTION_MODE),
+                "preferred_channel":  get_select(FIELD_PREFERRED_CHANNEL),
             }
             results.append(contact)
 
@@ -398,6 +545,148 @@ def fetch_eligible_contacts(tier_filter: Optional[str] = None, limit: Optional[i
 
     logger.info(f"Found {len(results)} eligible contacts for sequence enrollment")
     return results
+
+
+# ─── Composer Visibility Layer (v0.1 — 2026-04-19) ──────────────────────────
+
+def _compose_visibility(contact: Dict, company_data: Optional[Dict], tier: str) -> Optional[Dict]:
+    """Dry-run render for each enrollment. VISIBILITY-ONLY.
+
+    - Never blocks the Apollo enrollment path
+    - Applies Arabic Scope Policy (v0.2): Arabic routing allowed ONLY for the
+      currently unlocked live cells (see ARABIC_ENABLED_CELLS). All other
+      contacts force language_override='en' regardless of name/country heuristics.
+      The forced-EN path is tracked in the return dict so callers can report
+      Arabic coverage separately from English.
+    - Returns a compact summary (status, template_id, token_sources, warnings,
+      subject, body, language, plus arabic_* scope fields)
+    - Exceptions from the composer are swallowed and logged at DEBUG so a
+      broken composer can never break outbound
+
+    company_data is the value from preload_company_data() for the contact's
+    first linked company. May be None if the contact has no company link.
+    """
+    if not COMPOSER_AVAILABLE or composer_compose is None:
+        return None
+    try:
+        # Build composer contact dict from Notion contact fields
+        full_name = contact.get("name") or ""
+        first_name = full_name.split(" ", 1)[0] if full_name else ""
+        composer_contact = {
+            "First Name": first_name,
+            "Full Name":  full_name,
+            "Title":      contact.get("title") or "",
+            "Seniority":  contact.get("seniority") or "",
+            "Country":    (company_data or {}).get("country") or "",
+            "Stage":      "Prospect",
+            # Language: empty → composer resolves via country + title heuristic
+        }
+
+        # Build composer company dict from preloaded company data
+        cd = company_data or {}
+        composer_company = {
+            "Name":                  cd.get("name") or "",
+            "Industry":              cd.get("industry") or "",
+            "Employee Count":        cd.get("employees") or 0,
+            "Country":               cd.get("country") or "",
+            "Priority Tier":         cd.get("priority_tier") or tier,  # fallback to lead tier if CPS absent
+            "Headcount Growth 12M":  cd.get("headcount_growth_12m"),
+            "notion_page_id":        cd.get("notion_page_id") or "",
+        }
+
+        # ── Arabic Scope Policy (v0.2) ────────────────────────────────────────
+        # The composer would normally auto-detect language (KSA + Arabic name
+        # heuristic → 'ar'). For Step 5 controlled rollout, Arabic rendering is
+        # permitted ONLY for cells with verified live proof + impact coverage.
+        # Outside those cells we force English to preserve the default fallback
+        # path and avoid emitting Arabic content that would dead-end on missing
+        # proofs / missing impact anchors.
+        industry  = composer_company.get("Industry") or ""
+        role      = detect_role_category(composer_contact.get("Seniority"), composer_contact.get("Title"))
+        ind_bucket = _industry_bucket_for_routing(industry)
+        ar_eligible = is_arabic_eligible(industry, role)
+
+        # Probe what the composer's natural heuristic *would* pick, so we can
+        # count how many contacts got forced from 'ar' → 'en' by the scope gate.
+        try:
+            natural_lang = composer_resolve_language(composer_contact, composer_company) if composer_resolve_language else "en"
+        except Exception:
+            natural_lang = "en"
+
+        language_override = None if ar_eligible else "en"
+        forced_to_en = (not ar_eligible) and (natural_lang == "ar")
+
+        result = composer_compose(
+            contact=composer_contact,
+            company=composer_company,
+            channel="email",
+            intent="cold_open",
+            pain_hypothesis=None,   # composer will try cache on notion_page_id
+            dry_run=True,           # visibility layer — placeholders allowed
+            language_override=language_override,
+        )
+
+        # Compact summary
+        token_sources = {
+            k: (v or {}).get("source") for k, v in (result.token_report or {}).items()
+        }
+        return {
+            "status":         result.status,
+            "template_id":    result.template_id,
+            "language":       result.language,
+            "subject":        result.subject,
+            "body":           result.body,
+            "warnings":       list(result.warnings or []),
+            "blocked":        result.blocked_reason,
+            "token_sources":  token_sources,
+            # Arabic scope bookkeeping
+            "role":           role,
+            "industry":       ind_bucket,
+            "cell":           f"{ind_bucket}:{role}",
+            "arabic_eligible": ar_eligible,
+            "arabic_natural_lang": natural_lang,
+            "arabic_forced_to_en": forced_to_en,
+        }
+    except Exception as e:
+        logger.debug(f"[Composer] visibility render failed for {contact.get('name', '?')}: {e}")
+        return None
+
+
+# ─── Pipeline Orchestration Guard (v1.0) ─────────────────────────────────────
+
+def _seq_orchestration_blocked(contact: Dict) -> Tuple[bool, str]:
+    """
+    Return (blocked: bool, reason: str) for sequence enrollment.
+
+    Guards sequence enrollment specifically (stricter than auto_tasks):
+      1. Execution Mode = Paused or Manual-Only → BLOCK
+      2. Routing Authority = Conflict-Hold → BLOCK
+      3. Primary Pipeline is set but NOT Apollo → BLOCK
+         (Engineering Offices and Contractors must NOT receive Apollo email sequences)
+      4. Preferred Channel = WhatsApp → BLOCK
+         (WhatsApp-first contacts should not be enrolled in cold email sequences)
+
+    SAFE: If all orchestration fields are empty (orchestrator not yet run),
+    the contact passes through unchanged. This ensures backwards compatibility.
+    """
+    exec_mode        = contact.get("execution_mode", "")
+    routing_auth     = contact.get("routing_authority", "")
+    primary_pipeline = contact.get("primary_pipeline", "")
+    preferred_channel = contact.get("preferred_channel", "")
+
+    if exec_mode in (EXEC_MODE_PAUSED, EXEC_MODE_MANUAL):
+        return True, f"Execution Mode={exec_mode}"
+
+    if routing_auth == ROUTING_AUTH_CONFLICT_HOLD:
+        return True, f"Routing Authority={routing_auth}"
+
+    if primary_pipeline and primary_pipeline != PRIMARY_PIPELINE_APOLLO:
+        return True, f"Primary Pipeline={primary_pipeline} (wrong engine — use channel_router)"
+
+    if preferred_channel == CHANNEL_WHATSAPP:
+        return True, f"Preferred Channel={preferred_channel} (WhatsApp-first, not email sequence)"
+
+    return False, ""
 
 
 # ─── Main ─────────────────────────────────────────────────────────────────────
@@ -424,10 +713,15 @@ def main():
         logger.info("No eligible contacts found. Done!")
         return
 
-    # Step 1b: Preload company-level AI Action Type for gating
-    logger.info("Step 1b: Preloading company AI Action Type...")
+    # Step 1b: Preload company data (AI Action Type + firmographics for composer)
+    logger.info("Step 1b: Preloading company data (AI Action Type + firmographics)...")
     unique_company_ids = {cid for c in contacts for cid in c.get("company_ids", [])}
-    company_ai_action = preload_company_ai_actions(unique_company_ids)
+    company_data = preload_company_data(unique_company_ids)
+    # Backwards-compat alias for the downstream gating logic
+    company_ai_action = {
+        pid: d.get("ai_action_type", "") for pid, d in company_data.items()
+        if d.get("ai_action_type")
+    }
     logger.info(f"  {len(company_ai_action)} companies have an AI Action Type set")
 
     # Step 2: Enroll contacts
@@ -435,11 +729,59 @@ def main():
     stats = {
         "enrolled": 0, "no_sequence": 0, "errors": 0, "skipped": 0,
         "skipped_ai_none": 0, "skipped_ai_call_only": 0, "ai_email_drafts": 0,
+        "skipped_orchestration_guard": 0,
+    }
+    # Composer visibility-layer stats (v0.1)
+    composer_stats = {
+        "calls":             0,
+        "rendered":          0,
+        "fallback_rendered": 0,
+        "blocked":           0,
+        "errors":            0,
+        "by_status":         {},
+        "by_language":       {},
+        "by_template":       {},
+        "token_sources":     {"trigger": {}, "pain": {}, "impact": {}, "proof": {}, "cta": {}},
+        "warnings_tally":    {"impact_missing": 0, "proof_missing": 0, "other": 0},
+        "sample_rendered":   [],   # keep first 3 as qualitative sanity-check
+        # Arabic Scope Policy bookkeeping (v0.2 — 2026-04-19)
+        "arabic_scope": {
+            "enabled_cells":         sorted(f"{i}:{r}" for (i, r) in ARABIC_ENABLED_CELLS),
+            "eligible_contacts":     0,   # contacts whose (industry, role) is in ARABIC_ENABLED_CELLS
+            "eligible_rendered_ar":  0,   # of eligible, how many actually rendered in Arabic
+            "eligible_rendered_en":  0,   # of eligible, how many fell back to English (no Arabic detected on contact)
+            "forced_to_en":          0,   # contacts outside scope whose natural lang would have been 'ar'
+            "out_of_scope_total":    0,   # all contacts outside ARABIC_ENABLED_CELLS
+            "by_cell": {              # per-cell roll-up: only the 3 unlocked cells
+                f"{i}:{r}": {
+                    "contacts": 0,
+                    "rendered_ar": 0,
+                    "rendered_en": 0,
+                    "fallback_rendered": 0,
+                    "blocked": 0,
+                    "warnings": {"impact_missing": 0, "proof_missing": 0},
+                }
+                for (i, r) in ARABIC_ENABLED_CELLS
+            },
+            "ar_warnings_tally":  {"impact_missing": 0, "proof_missing": 0, "other": 0},
+            "ar_token_sources":   {"trigger": {}, "pain": {}, "impact": {}, "proof": {}, "cta": {}},
+            "sample_arabic_rendered": [],  # first 3 Arabic renders for qualitative review
+        },
     }
 
     for i, contact in enumerate(contacts, 1):
         tier = contact["tier"] or ("HOT" if contact["score"] >= SCORE_HOT else "WARM")
         role = detect_role_category(contact["seniority"], contact["title"])
+
+        # ── Pipeline Orchestration Guard (v1.0) ──────────────────────────────
+        # Prevents Engineering Offices (WhatsApp-first) and Contractors (call-first)
+        # from being enrolled in Apollo email sequences.
+        # Safe: passes through when orchestration fields are empty.
+        seq_blocked, seq_reason = _seq_orchestration_blocked(contact)
+        if seq_blocked:
+            stats["skipped_orchestration_guard"] += 1
+            logger.debug(f"  [Orch Guard] {contact['name'][:35]}: {seq_reason}")
+            continue
 
         # ── AI Sales Actions gating ──
         # If the company has an explicit AI Action Type, respect it:
@@ -467,6 +809,132 @@ def main():
                 f"  [{i}/{len(contacts)}] AI Email Draft present for {contact['name']} — "
                 f"stock sequence will be used (future: override with AI copy)"
             )
+
+        # ── Composer Visibility Layer (v0.1) ────────────────────────────────
+        # Render what a 5-token personalized message WOULD look like for this
+        # contact. Visibility only — Apollo sequence still owns the actual send.
+        # The summary is aggregated across the run and written to
+        # last_composer_stats.json. Never blocks enrollment.
+        cd = None
+        for cid in contact.get("company_ids", []):
+            if cid in company_data:
+                cd = company_data[cid]
+                break
+        if COMPOSER_AVAILABLE:
+            composer_stats["calls"] += 1
+            summary = _compose_visibility(contact, cd, tier)
+            if summary is None:
+                composer_stats["errors"] += 1
+            else:
+                # ── Composition Ledger hook (Revenue Feedback Loop v1.0) ─────
+                # Record every render event to data/composition_ledger.jsonl so
+                # the feedback aggregator can later join against Apollo
+                # engagement. record_composition() is failure-tolerant (returns
+                # None on error, never raises) — the try/except here is belt+
+                # suspenders in case the import itself is flaky.
+                if LEDGER_AVAILABLE and ledger_record_composition is not None:
+                    try:
+                        ledger_record_composition(summary, contact, cd, tier)
+                        composer_stats["ledger_written"] = composer_stats.get("ledger_written", 0) + 1
+                    except Exception as _ledger_err:
+                        logger.debug(f"[Ledger] write failed for {contact.get('name','?')}: {_ledger_err}")
+                        composer_stats["ledger_errors"] = composer_stats.get("ledger_errors", 0) + 1
+
+                st = summary.get("status") or "unknown"
+                composer_stats["by_status"][st] = composer_stats["by_status"].get(st, 0) + 1
+                if st == "rendered":          composer_stats["rendered"] += 1
+                elif st == "fallback_rendered": composer_stats["fallback_rendered"] += 1
+                elif st == "blocked":         composer_stats["blocked"] += 1
+                lang = summary.get("language") or "?"
+                composer_stats["by_language"][lang] = composer_stats["by_language"].get(lang, 0) + 1
+                tpl = summary.get("template_id") or "?"
+                composer_stats["by_template"][tpl] = composer_stats["by_template"].get(tpl, 0) + 1
+                # Token source distribution
+                for tok, src in (summary.get("token_sources") or {}).items():
+                    if tok in composer_stats["token_sources"]:
+                        key = src or "<missing>"
+                        composer_stats["token_sources"][tok][key] = (
+                            composer_stats["token_sources"][tok].get(key, 0) + 1
+                        )
+                # Warnings
+                for w in summary.get("warnings") or []:
+                    if w in composer_stats["warnings_tally"]:
+                        composer_stats["warnings_tally"][w] += 1
+                    else:
+                        composer_stats["warnings_tally"]["other"] += 1
+                # Keep first 3 rendered samples for qualitative review
+                if (st in ("rendered", "fallback_rendered")
+                        and len(composer_stats["sample_rendered"]) < 3):
+                    composer_stats["sample_rendered"].append({
+                        "contact": contact.get("name"),
+                        "company": (cd or {}).get("name"),
+                        "tier":    tier,
+                        "language": summary.get("language"),
+                        "template_id": summary.get("template_id"),
+                        "subject": summary.get("subject"),
+                        "body":    summary.get("body"),
+                        "token_sources": summary.get("token_sources"),
+                        "warnings": summary.get("warnings"),
+                    })
+
+                # ── Arabic Scope Policy — per-contact bookkeeping (v0.2) ─────
+                ar_scope = composer_stats["arabic_scope"]
+                cell = summary.get("cell") or f"{summary.get('industry')}:{summary.get('role')}"
+                is_ar_eligible = bool(summary.get("arabic_eligible"))
+                if is_ar_eligible:
+                    ar_scope["eligible_contacts"] += 1
+                    if lang == "ar":
+                        ar_scope["eligible_rendered_ar"] += 1
+                    else:
+                        ar_scope["eligible_rendered_en"] += 1
+                    # Per-cell roll-up (only for cells in ARABIC_ENABLED_CELLS)
+                    if cell in ar_scope["by_cell"]:
+                        bc = ar_scope["by_cell"][cell]
+                        bc["contacts"] += 1
+                        if lang == "ar":  bc["rendered_ar"] += 1
+                        else:             bc["rendered_en"] += 1
+                        if st == "fallback_rendered": bc["fallback_rendered"] += 1
+                        if st == "blocked":           bc["blocked"] += 1
+                        for w in summary.get("warnings") or []:
+                            if w in bc["warnings"]:
+                                bc["warnings"][w] += 1
+                    # Arabic-only token source + warning roll-ups (so we can
+                    # audit proof/impact resolution *in Arabic renders specifically*)
+                    if lang == "ar":
+                        for tok, src in (summary.get("token_sources") or {}).items():
+                            if tok in ar_scope["ar_token_sources"]:
+                                key = src or "<missing>"
+                                ar_scope["ar_token_sources"][tok][key] = (
+                                    ar_scope["ar_token_sources"][tok].get(key, 0) + 1
+                                )
+                        for w in summary.get("warnings") or []:
+                            if w in ar_scope["ar_warnings_tally"]:
+                                ar_scope["ar_warnings_tally"][w] += 1
+                            else:
+                                ar_scope["ar_warnings_tally"]["other"] += 1
+                        if len(ar_scope["sample_arabic_rendered"]) < 3:
+                            ar_scope["sample_arabic_rendered"].append({
+                                "contact":  contact.get("name"),
+                                "company":  (cd or {}).get("name"),
+                                "cell":     cell,
+                                "tier":     tier,
+                                "status":   st,
+                                "template_id": summary.get("template_id"),
+                                "subject":  summary.get("subject"),
+                                "body":     summary.get("body"),
+                                "token_sources": summary.get("token_sources"),
+                                "warnings": summary.get("warnings"),
+                            })
+                else:
+                    ar_scope["out_of_scope_total"] += 1
+                    if summary.get("arabic_forced_to_en"):
+                        ar_scope["forced_to_en"] += 1
+
+                logger.debug(
+                    f"  [Composer] {contact['name'][:30]} | {st} | "
+                    f"tpl={tpl} | lang={lang} | cell={cell} | "
+                    f"ar_eligible={is_ar_eligible} | warnings={summary.get('warnings')}"
+                )
 
         # Find matching sequence
         sequence_id = SEQUENCE_MAP.get((tier, role))
@@ -529,15 +997,133 @@ def main():
     logger.info(f"  AI email drafts present: {stats['ai_email_drafts']}")
     logger.info(f"  Errors: {stats['errors']}")
     logger.info(f"  Time: {elapsed:.1f}s")
+
+    # ── Composer Visibility Summary (v0.1) ───────────────────────────────────
+    if COMPOSER_AVAILABLE:
+        logger.info("-" * 70)
+        logger.info(f"  [Composer v0.1] visibility-layer summary:")
+        logger.info(
+            f"    calls={composer_stats['calls']} "
+            f"rendered={composer_stats['rendered']} "
+            f"fallback={composer_stats['fallback_rendered']} "
+            f"blocked={composer_stats['blocked']} "
+            f"errors={composer_stats['errors']}"
+        )
+        if composer_stats["by_language"]:
+            lang_str = ", ".join(f"{k}={v}" for k, v in composer_stats["by_language"].items())
+            logger.info(f"    languages: {lang_str}")
+        if composer_stats["by_template"]:
+            top_tpls = sorted(
+                composer_stats["by_template"].items(), key=lambda x: -x[1]
+            )[:5]
+            tpl_str = ", ".join(f"{k}={v}" for k, v in top_tpls)
+            logger.info(f"    top templates: {tpl_str}")
+        wt = composer_stats["warnings_tally"]
+        if wt["impact_missing"] or wt["proof_missing"] or wt["other"]:
+            logger.info(
+                f"    warnings: impact_missing={wt['impact_missing']} "
+                f"proof_missing={wt['proof_missing']} other={wt['other']}"
+            )
+        # Token source distribution — flag where tokens are falling back / missing
+        for tok in ("trigger", "pain", "impact", "proof", "cta"):
+            dist = composer_stats["token_sources"].get(tok, {})
+            if not dist:
+                continue
+            missing = dist.get("<missing>", 0)
+            total = sum(dist.values())
+            if total:
+                filled = total - missing
+                logger.info(f"    token[{tok}]: {filled}/{total} resolved ({missing} missing)")
+
+        # ── Arabic Scope Policy — separate coverage report (v0.2) ────────────
+        ar_scope = composer_stats.get("arabic_scope") or {}
+        logger.info("-" * 70)
+        logger.info(f"  [Composer v0.2] Arabic Scope Policy — controlled rollout:")
+        logger.info(f"    enabled cells: {', '.join(ar_scope.get('enabled_cells') or [])}")
+        logger.info(
+            f"    eligible_contacts={ar_scope.get('eligible_contacts', 0)}  "
+            f"rendered_ar={ar_scope.get('eligible_rendered_ar', 0)}  "
+            f"rendered_en={ar_scope.get('eligible_rendered_en', 0)}"
+        )
+        logger.info(
+            f"    out_of_scope={ar_scope.get('out_of_scope_total', 0)}  "
+            f"forced_to_en={ar_scope.get('forced_to_en', 0)} "
+            f"(contacts where KSA+Arabic-name heuristic would've routed to ar but cell is not unlocked)"
+        )
+        # Per-cell breakdown — only the 3 unlocked cells
+        by_cell = ar_scope.get("by_cell") or {}
+        for cell, bc in by_cell.items():
+            if bc.get("contacts", 0) == 0:
+                logger.info(f"    cell[{cell}]: 0 contacts (no enrollments this run)")
+                continue
+            logger.info(
+                f"    cell[{cell}]: contacts={bc['contacts']} "
+                f"rendered_ar={bc['rendered_ar']} rendered_en={bc['rendered_en']} "
+                f"fallback={bc['fallback_rendered']} blocked={bc['blocked']} "
+                f"warn(impact_missing={bc['warnings']['impact_missing']}, "
+                f"proof_missing={bc['warnings']['proof_missing']})"
+            )
+        # Arabic-specific token resolution
+        ar_toks = ar_scope.get("ar_token_sources") or {}
+        ar_total = sum(sum(d.values()) for d in ar_toks.values() if d) or 0
+        if ar_scope.get("eligible_rendered_ar", 0) > 0:
+            for tok in ("trigger", "pain", "impact", "proof", "cta"):
+                dist = ar_toks.get(tok, {})
+                if not dist:
+                    continue
+                missing = dist.get("<missing>", 0)
+                total = sum(dist.values())
+                if total:
+                    filled = total - missing
+                    logger.info(f"    ar_token[{tok}]: {filled}/{total} resolved ({missing} missing)")
+            awt = ar_scope.get("ar_warnings_tally") or {}
+            if awt.get("impact_missing") or awt.get("proof_missing") or awt.get("other"):
+                logger.info(
+                    f"    ar_warnings: impact_missing={awt.get('impact_missing', 0)} "
+                    f"proof_missing={awt.get('proof_missing', 0)} other={awt.get('other', 0)}"
+                )
     logger.info("=" * 70)
 
-    # Save stats
+    # ── Save stats (sequence + composer) ─────────────────────────────────────
+    merged_stats = dict(stats)
+    if COMPOSER_AVAILABLE:
+        merged_stats["composer"] = composer_stats
+
     stats_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), "last_sequence_stats.json")
     try:
-        with open(stats_file, "w") as f:
-            json.dump(stats, f, indent=2)
-    except Exception:
-        pass
+        with open(stats_file, "w", encoding="utf-8") as f:
+            json.dump(merged_stats, f, indent=2, ensure_ascii=False)
+    except Exception as e:
+        logger.warning(f"Failed to write {stats_file}: {e}")
+
+    # Write composer's own stats file (replaces the demo-mode last_composer_stats.json)
+    if COMPOSER_AVAILABLE and composer_write_stats is not None:
+        try:
+            proof_library = composer_get_proof_library() if composer_get_proof_library else {}
+            coverage = (
+                composer_compute_coverage(proof_library)
+                if (composer_compute_coverage and proof_library)
+                else {}
+            )
+            totals = {
+                "mode":               "dry_run" if args.dry_run else "live",
+                "compose_calls":      composer_stats["calls"],
+                "rendered":           composer_stats["rendered"],
+                "fallback_rendered":  composer_stats["fallback_rendered"],
+                "blocked":            composer_stats["blocked"],
+                "errors":             composer_stats["errors"],
+                "by_status":          composer_stats["by_status"],
+                "by_language":        composer_stats["by_language"],
+                "by_template":        composer_stats["by_template"],
+                "token_sources":      composer_stats["token_sources"],
+                "warnings_tally":     composer_stats["warnings_tally"],
+                "sample_rendered":    composer_stats["sample_rendered"],
+                "arabic_scope":       composer_stats.get("arabic_scope", {}),
+                "demo_mode":          False,
+            }
+            composer_write_stats(totals, coverage, elapsed)
+        except Exception as e:
+            logger.warning(f"Failed to write last_composer_stats.json: {e}")
 
 
 if __name__ == "__main__":

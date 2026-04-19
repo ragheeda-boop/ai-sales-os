@@ -1,8 +1,8 @@
 # AI SALES OS — Deep-Dive Analysis Report
 **Analyst:** Claude (acting as CEO + CRO + RevOps + Solutions Architect + AI Systems Expert)
 **Date:** March 28, 2026
-**Version reviewed:** v4.2 | Based on actual source code, workflow files, and documentation
-**Scale:** 44,875 contacts | 15,407 companies | 19 Python scripts | 2-job daily pipeline (9h capacity)
+**Version reviewed:** v8.0 (Activation-First) | Based on actual source code, workflow files, and documentation
+**Scale:** 45,086 contacts | 15,407 companies | 29 Python scripts | 2-job daily pipeline (9h capacity)
 
 ---
 
@@ -51,9 +51,10 @@ The system works. The daily pipeline runs, the sync is real, the tasks generate.
 ### What has been built (verified from code)
 
 **Operational:**
-- `daily_sync.py` v2.3 — three-mode Apollo sync with triple deduplication, alphabetical partitioning, safe boolean writing, rate limiting, 3 parallel workers, **local timestamp filter** (v4.2 fix — prevents all 44,877 contacts being processed on every incremental run). This is production-quality code.
-- `lead_score.py` — weighted scoring engine, writes both Lead Score (number) and Lead Tier (HOT/WARM/COLD select) atomically. Working.
-- `constants.py` — unified field registry across 17 scripts. Clean, well-designed.
+- `daily_sync.py` v8.0 — three-mode Apollo sync with triple deduplication, alphabetical partitioning, safe boolean writing, rate limiting, 3 parallel workers, **Activation-First contact filter** (owner+email only, no prior outreach required), **Enrichment Layer** (v5.3 — organizations/enrich for firmographic data), **local timestamp filter** (v4.2 fix). Production-quality code.
+- `lead_score.py` v1.5 — weighted scoring engine (Size 35% + Seniority 30% + Industry Fit 15% + Intent 10% + Engagement 10%), writes Lead Score + Lead Tier + Sort Score atomically. Working.
+- `company_priority_scorer.py` v7.0 — Decision Layer: CPS (0-100) + Priority Tier (P1/P2/P3) + Best Contact + Next Action. Sparse-data cap for pre-outreach data. Working.
+- `constants.py` — unified field registry across 29 scripts. CPS_MIN_COMPONENTS=1 (v8.0). Clean, well-designed.
 - `notion_helpers.py` — shared API utilities with exponential backoff. Solid.
 - `action_ready_updater.py` — 5-condition gating logic (score, DNC, outreach status, stage, contact method). Working.
 - `auto_tasks.py` — SLA-based task creation with duplicate prevention. Working.

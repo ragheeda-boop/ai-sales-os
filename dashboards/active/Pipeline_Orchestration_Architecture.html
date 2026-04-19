@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AI Sales OS — Pipeline Orchestration Layer v1.0</title>
+<style>
+  :root {
+    --orange: #F57C1E;
+    --dark:   #151214;
+    --light:  #FAFAFA;
+    --muted:  #6b7280;
+    --border: #e5e7eb;
+    --green:  #16a34a;
+    --red:    #dc2626;
+    --blue:   #2563eb;
+    --yellow: #ca8a04;
+    --purple: #7c3aed;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: #f3f4f6;
+    color: var(--dark);
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  /* ── Header ── */
+  .header {
+    background: var(--dark);
+    color: #fff;
+    padding: 32px 40px;
+    border-bottom: 4px solid var(--orange);
+  }
+  .header h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.5px; }
+  .header h1 span { color: var(--orange); }
+  .header .meta { margin-top: 8px; color: #9ca3af; font-size: 13px; display: flex; gap: 24px; flex-wrap: wrap; }
+  .header .meta strong { color: #d1d5db; }
+  /* ── Layout ── */
+  .container { max-width: 1160px; margin: 32px auto; padding: 0 24px; }
+  /* ── Cards ── */
+  .card {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 24px;
+    overflow: hidden;
+  }
+  .card-header {
+    background: var(--dark);
+    color: #fff;
+    padding: 14px 20px;
+    font-size: 15px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .card-header .icon { font-size: 18px; }
+  .card-body { padding: 20px; }
+  /* ── Tables ── */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    background: #f9fafb;
+    padding: 10px 12px;
+    text-align: left;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    font-size: 11px;
+    letter-spacing: 0.05em;
+    border-bottom: 2px solid var(--border);
+  }
+  td {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: #f9fafb; }
+  /* ── Badges ── */
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .badge-green  { background: #dcfce7; color: var(--green); }
+  .badge-red    { background: #fee2e2; color: var(--red); }
+  .badge-blue   { background: #dbeafe; color: var(--blue); }
+  .badge-yellow { background: #fef9c3; color: var(--yellow); }
+  .badge-orange { background: #ffedd5; color: var(--orange); }
+  .badge-purple { background: #ede9fe; color: var(--purple); }
+  .badge-gray   { background: #f3f4f6; color: #6b7280; }
+  /* ── File list ── */
+  .file-list { display: grid; gap: 10px; }
+  .file-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 16px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #fafafa;
+  }
+  .file-status { font-size: 16px; flex-shrink: 0; margin-top: 1px; }
+  .file-path { font-family: 'Cascadia Code','Fira Code',monospace; font-size: 12px; color: var(--blue); font-weight: 600; }
+  .file-desc { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .file-tag { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 700; margin-left: 6px; }
+  .tag-new     { background: #dcfce7; color: var(--green); }
+  .tag-modified { background: #fef9c3; color: var(--yellow); }
+  /* ── Command blocks ── */
+  .cmd-block {
+    background: var(--dark);
+    border-radius: 8px;
+    padding: 16px 20px;
+    font-family: 'Cascadia Code','Fira Code',monospace;
+    font-size: 12px;
+    color: #d1fae5;
+    white-space: pre;
+    overflow-x: auto;
+    margin: 8px 0;
+    line-height: 1.8;
+  }
+  .cmd-comment { color: #6b7280; }
+  /* ── Checklist ── */
+  .checklist { display: grid; gap: 8px; }
+  .check-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+  }
+  .check-item .num {
+    background: var(--dark);
+    color: #fff;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+  .check-item .text { flex: 1; }
+  .check-item .label { font-weight: 600; color: var(--dark); }
+  .check-item .detail { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  /* ── Rollout phases ── */
+  .phase {
+    display: flex;
+    gap: 14px;
+    padding: 14px 16px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    margin-bottom: 10px;
+    align-items: flex-start;
+  }
+  .phase-num {
+    background: var(--orange);
+    color: #fff;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+  .phase-body { flex: 1; }
+  .phase-title { font-weight: 700; font-size: 14px; color: var(--dark); }
+  .phase-sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  /* ── Architecture diagram ── */
+  .arch-flow {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    flex-wrap: wrap;
+    margin: 16px 0;
+  }
+  .arch-box {
+    flex: 1;
+    min-width: 130px;
+    border: 2px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    text-align: center;
+    background: #fff;
+  }
+  .arch-box.highlight { border-color: var(--orange); background: #fff7ed; }
+  .arch-box .title { font-weight: 700; font-size: 13px; }
+  .arch-box .sub { color: var(--muted); font-size: 11px; margin-top: 4px; }
+  .arch-arrow {
+    display: flex;
+    align-items: center;
+    padding: 0 6px;
+    color: var(--muted);
+    font-size: 20px;
+  }
+  /* ── Two-col grid ── */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 700px) { .two-col { grid-template-columns: 1fr; } }
+  /* ── Source routing summary ── */
+  .routing-row td:nth-child(1) { font-weight: 700; }
+  .routing-apollo  td:nth-child(1) { color: var(--blue); }
+  .routing-eo      td:nth-child(1) { color: var(--green); }
+  .routing-muqawil td:nth-child(1) { color: var(--purple); }
+  .routing-mixed   td:nth-child(1) { color: var(--red); }
+  /* ── Footer ── */
+  footer {
+    text-align: center;
+    padding: 24px;
+    color: var(--muted);
+    font-size: 12px;
+    border-top: 1px solid var(--border);
+    margin-top: 40px;
+  }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════════════════════════
+     HEADER
+════════════════════════════════════════════════════════════════════════════ -->
+<div class="header">
+  <h1>AI Sales OS — <span>Pipeline Orchestration Layer v1.0</span></h1>
+  <div class="meta">
+    <div><strong>Version:</strong> 8.2 (Decision #38)</div>
+    <div><strong>Date:</strong> April 18, 2026</div>
+    <div><strong>Author:</strong> Ragheed</div>
+    <div><strong>Status:</strong> <span style="color:#86efac">Code-complete — pending first dry-run</span></div>
+    <div><strong>Risk:</strong> <span style="color:#86efac">Zero breaking changes (backwards-compatible guards)</span></div>
+  </div>
+</div>
+
+<div class="container">
+
+<!-- ═══════════════════════════════════════════════════════════════════════════
+     PROBLEM STATEMENT
+════════════════════════════════════════════════════════════════════════════ -->
+<div class="card">
+  <div class="card-header"><span class="icon">⚡</span> Why This Was Built</div>
+  <div class="card-body">
+    <p style="margin-bottom:12px">
+      Decision #35 (Activation-First, v8.0) removed the <code>emailer_campaign_ids</code> pre-outreach gate. As a side effect, the Apollo incremental sync now pulls in <strong>pre-outreach contacts</strong> — including any Engineering Office or Contractor contacts that happen to have an Apollo-owned record. Without a routing layer, <code>auto_tasks.py</code> would fire <em>Urgent Call</em> and <em>Strategic Email</em> tasks at WhatsApp-first ministry offices, and <code>auto_sequence.py</code> would enroll them in formal Apollo email sequences.
+    </p>
+    <p>
+      This layer adds a <strong>10-field orchestration schema</strong> to every Contact and Company, runs a deterministic 5-step source inference algorithm, and injects lightweight read-only guards into both automation scripts. EO and Contractor records are routed to a future <code>channel_router.py</code>; Apollo records proceed as before.
+    </p>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════════
+     ARCHITECTURE OVERVIEW
+════════════════════════════════════════════════════════════════════════════ -->
+<div class="card">
+  <div class="card-header"><span class="icon">🏗️</span> Architecture Overview</div>
+  <div class="card-body">
+    <div class="arch-flow">
+      <div class="arch-box">
+        <div class="title">Apollo DB</div>
+        <div class="sub">B2B Corporate<br>45,086 contacts</div>
+      </div>
+      <div class="arch-arrow">+</div>
+      <div class="arch-box">
+        <div class="title">EO DB</div>
+        <div class="sub">مكاتب هندسية<br>~714 contacts</div>
+      </div>
+      <div class="arch-arrow">+</div>
+      <div class="arch-box">
+        <div class="title">Muqawil DB</div>
+        <div class="sub">Contractors<br>14,089 records</div>
+      </div>
+      <div class="arch-arrow">→</div>
+      <div class="arch-box highlight">
+        <div class="title">pipeline_orchestrator.py</div>
+        <div class="sub">Source inference<br>Field writer</div>
+      </div>
+      <div class="arch-arrow">→</div>
+      <div class="arch-box">
+        <div class="title">Main CRM<br>(Notion)</div>
+        <div class="sub">10 new fields<br>per record</div>
+      </div>
+    </div>
+    <div class="arch-flow" style="margin-top:0">
+      <div class="arch-box" style="flex:none;width:220px">
+        <div class="title">auto_tasks.py v3.0+</div>
+        <div class="sub">+ Orchestration guard<br>blocks EO/Contractor/Conflict</div>
+      </div>
+      <div class="arch-arrow">+</div>
+      <div class="arch-box" style="flex:none;width:220px">
+        <div class="title">auto_sequence.py v4.0+</div>
+        <div class="sub">+ Orchestration guard<br>stricter (also blocks Manual)</div>
+      </div>
+      <div class="arch-arrow">→</div>
+      <div class="arch-box highlight" style="flex:none;width:260px">
+        <div class="title">Correct routing per source</div>
+        <div class="sub">Apollo → email sequences<br>EO/Contractor → channel_router (future)</div>
+      </div>
+    </div>
+    <p style="color:var(--muted);font-size:12px;margin-top:8px">
+      <strong>dedup_resolver.py</strong> runs independently to surface cross-pipeline duplicate contacts as a JSON report — humans decide on merges, no auto-delete.
+    </p>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════════
+     FILES CHANGED
+════════════════════════════════════════════════════════════════════════════ -->
+<div class="card">
+  <div class="card-header"><span class="icon">📁</span> Files Added / Changed</div>
+  <div class="card-body">
+    <div class="file-list">
+      <div class="file-item">
+        <div class="file-status">🆕</div>
+        <div>
+          <div class="file-path">scripts/governance/pipeline_orchestrator.py <span class="file-tag tag-new">NEW</span></div>
+          <div class="file-desc">Main orchestration engine. Builds cross-DB lookup tables (EO + Muqawil), runs 5-step source inference on all Contacts in main CRM, computes routing for Companies via contact-plurality vote. Writes all 10 orchestration fields. CLI: <code>--dry-run</code> / <code>--full</code> / <code>--limit</code> / <code>--contacts-only</code> / <code>--companies-only</code>. Writes <code>last_orchestration_stats.json</code>.</div>
+        </div>
+      </div>
+      <div class="file-item">
+        <div class="file-status">🆕</div>
+        <div>
+          <div class="file-path">scripts/governance/dedup_resolver.py <span class="file-tag tag-new">NEW</span></div>
+          <div class="file-desc">Cross-pipeline duplicate scanner. Loads Contacts from all 3 DBs, matches by normalised email + Saudi phone number. Groups duplicates and recommends canonical winner using priority rules (live buying signal > personal email source priority > Apollo ID). Writes <code>data/dedup_report_cross_pipeline.json</code>. Non-destructive — report only, no auto-delete.</div>
+        </div>
+      </div>
+      <div class="file-item">
+        <div class="file-status">✏️</div>
+        <div>
+          <div class="file-path">scripts/core/constants.py <span class="file-tag tag-modified">MODIFIED</span></div>
+          <div class="file-desc">Added ~170 lines at end: all 10 FIELD_* constants, pipeline source/routing/channel/mode canonical values, PIPELINE_ROUTING_MAP dict, EO + Muqawil DB IDs and field names, PERSONAL_EMAIL_DOMAINS set, MINISTRY_DOMAIN_PATTERNS tuple, CPS Decision Layer field constants (previously missing), ICP type constants.</div>
+        </div>
+      </div>
+      <div class="file-item">
+        <div class="file-status">✏️</div>
+        <div>
+          <div class="file-path">scripts/automation/auto_tasks.py <span class="file-tag tag-modified">MODIFIED</span></div>
+          <div class="file-desc">4 changes: (1) Added orchestration imports from constants.py. (2) <code>extract_contact_info()</code> now reads 5 orchestration fields per contact. (3) New <code>_is_orchestration_blocked()</code> function — blocks Paused, Manual-Only, Conflict-Hold, non-Apollo Primary Pipeline, WhatsApp-preferred records. (4) Guard injected in main filtering loop; <code>stats["skipped_orchestration_guard"]</code> counter added.</div>
+        </div>
+      </div>
+      <div class="file-item">
+        <div class="file-status">✏️</div>
+        <div>
+          <div class="file-path">scripts/automation/auto_sequence.py <span class="file-tag tag-modified">MODIFIED</span></div>
+          <div class="file-desc">Same 4-change pattern as auto_tasks.py but with <code>_seq_orchestration_blocked()</code> which is stricter: also blocks <code>EXEC_MODE_MANUAL</code> (auto_tasks allows manual records to receive tasks; sequences never enroll manual-only contacts). Counter: <code>stats["skipped_orchestration_guard"]</code>.</div>
+        </div>
+      </div>
+      <div class="file-item">
+        <div class="file-status">✏️</div>
+        <div>
+          <div class="file-path">scripts/monitoring/health_check.py <span class="file-tag tag-modified">MODIFIED</span></div>
+          <div class="file-desc">Added <code>"last_orchestration_stats.json": "governance"</code> to STATS_LOCATIONS. Added <code>check_orchestration_health()</code> function (WARNING on >5% multi-source rate, INFO on source distribution). Wired into <code>main()</code>.</div>
+        </div>
+      </div>
+      <div class="file-item">
+        <div class="file-status">✏️</div>
+        <div>
+          <div class="file-path">CLAUDE.md <span class="file-tag tag-modified">MODIFIED</span></div>
+          <div class="file-desc">Version bump 8.1 → 8.2. Decision #38 (Pipeline Orchestration Layer v1.0) added to Decision Log. Active Scripts table updated with pipeline_orchestrator.py and dedup_resolver.py.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════════
+     NOTION FIELD SCHEMA
+════════════════════════════════════════════════════════════════════════════ -->
+<div class="card">
+  <div class="card-header"><span class="icon">🗂️</span> Notion Field Schema — 10 New Properties (Contacts + Companies)</div>
+  <div class="card-body">
+    <table>
+      <thead>
+        <tr>
+          <th>Field Name</th>
+          <th>Notion Type</th>
+          <th>Written By</th>
+          <th>Canonical Values</th>
+          <th>Notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Pipeline Source</strong></td>
+          <td><span class="badge badge-blue">select</span></td>
+          <td>pipeline_orchestrator.py</td>
+          <td><code>Apollo</code> · <code>Engineering-Offices</code> · <code>Contractors</code> · <code>Mixed</code> · <code>Unknown</code></td>
+          <td>Primary classification — determines routing path</td>
+        </tr>
+        <tr>
+          <td><strong>Source History</strong></td>
+          <td><span class="badge badge-gray">rich_text</span></td>
+          <td>pipeline_orchestrator.py</td>
+          <td>Append-only: <code>"Apollo @ 2026-04-18"</code> entries, newline-separated</td>
+          <td>Audit trail — never overwritten, only appended</td>
+        </tr>
+        <tr>
+          <td><strong>ICP Type</strong></td>
+          <td><span class="badge badge-blue">select</span></td>
+          <td>pipeline_orchestrator.py</td>
+          <td><code>B2B-Corporate</code> · <code>Ministry-Office</code> · <code>Contractor</code> · <code>Mixed</code></td>
+          <td>Drives messaging angle + sequence selection</td>
+        </tr>
+        <tr>
+          <td><strong>Primary Pipeline</strong></td>
+          <td><span class="badge badge-blue">select</span></td>
+          <td>pipeline_orchestrator.py</td>
+          <td><code>Apollo</code> · <code>Engineering-Offices</code> · <code>Contractors</code></td>
+          <td>Checked by auto_tasks guard: blocks if ≠ Apollo</td>
+        </tr>
+        <tr>
+          <td><strong>Pipeline Priority</strong></td>
+          <td><span class="badge badge-blue">select</span></td>
+          <td>pipeline_orchestrator.py</td>
+          <td><code>P1</code> · <code>P2</code> · <code>P3</code></td>
+          <td>Orchestration priority (separate from CPS Priority Tier)</td>
+        </tr>
+        <tr>
+          <td><strong>Routing Authority</strong></td>
+          <td><span class="badge badge-blue">select</span></td>
+          <td>pipeline_orchestrator.py</td>
+          <td><code>Apollo-Auto</code> · <code>EO-Manual</code> · <code>Contractor-Manual</code> · <code>Conflict-Hold</code></td>
+          <td>Master gate checked by BOTH auto_tasks and auto_sequence</td>
+        </tr>
+        <tr>
+          <td><strong>Conflict Status</strong></td>
+          <td><span class="badge badge-blue">select</span></td>
+          <td>pipeline_orchestrator.py</td>
+          <td><code>Clean</code> · <code>Multi-Source</code> · <code>Under-Review</code> · <code>Resolved</code></td>
+          <td>Under-Review and Resolved are never auto-overwritten (human-set)</td>
+        </tr>
+        <tr>
+          <td><strong>Preferred Channel</strong></td>
+          <td><span class="badge badge-blue">select</span></td>
+          <td>pipeline_orchestrator.py</td>
+          <td><code>Email</code> · <code>WhatsApp</code> · <code>Phone</code> · <code>Mixed</code> · <code>Unknown</code></td>
+          <td>auto_tasks blocks WhatsApp-preferred (wrong engine)</td>
+        </tr>
+        <tr>
+          <td><strong>Execution Mode</strong></td>
+          <td><span class="badge badge-blue">select</span></td>
+          <td>pipeline_orchestrator.py</td>
+          <td><code>Automated</code> · <code>Semi-Auto</code> · <code>Manual-Only</code> · <code>Paused</code></td>
+          <td>Paused + Manual-Only blocked by both scripts; Semi-Auto passes auto_tasks</td>
+        </tr>
+        <tr>
+          <td><strong>Next Best Engine</strong></td>
+          <td><span class="badge badge-blue">select</span></td>
+          <td>pipeline_orchestrator.py</td>
+          <td><code>auto_tasks</code> · <code>auto_sequence</code> · <code>channel_router</code> · <code>manual</code> · <code>none</code></td>
+          <td>Tells operator which script to run for this record; <code>channel_router</code> not yet built</td>
+        </tr>
+      </tbody>
+    </table>
+    <p style="color:var(--muted);font-size:12px;margin-top:12px">⚠️ All 10 fields must be created manually in Notion UI (Contacts DB and Companies DB) before first orchestrator run. Type = <strong>Select</strong> for all except Source History (Type = <strong>Text</strong>).</p>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════════
+     ROUTING RULES
+════════════════════════════════════════════════════════════════════════════ -->
+<div class="card">
+  <div class="card-header"><span class="icon">🔀</span> Routing Rules by Pipeline Source</div>
+  <div class="card-body">
+    <table>
+      <thead>
+        <tr>
+          <th>Source</th>
+          <th>ICP Type</th>
+          <th>Routing Authority</th>
+          <th>Channel</th>
+          <th>Execution Mode</th>
+          <th>Next Best Engine</th>
+          <th>auto_tasks?</th>
+          <th>auto_sequence?</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="routing-row routing-apollo">
+          <td>Apollo</td>
+          <td>B2B-Corporate</td>
+          <td><span class="badge badge-blue">Apollo-Auto</span></td>
+          <td>Email</td>
+          <td>Automated</td>
+          <td>auto_sequence</td>
+          <td><span class="badge badge-green">✓ Allowed</span></td>
+          <td><span class="badge badge-green">✓ Allowed</span></td>
+        </tr>
+        <tr class="routing-row routing-eo">
+          <td>Engineering-Offices</td>
+          <td>Ministry-Office</td>
+          <td><span class="badge badge-yellow">EO-Manual</span></td>
+          <td>WhatsApp</td>
+          <td>Semi-Auto</td>
+          <td>channel_router</td>
+          <td><span class="badge badge-red">✗ Blocked</span></td>
+          <td><span class="badge badge-red">✗ Blocked</span></td>
+        </tr>
+        <tr class="routing-row routing-muqawil">
+          <td>Contractors</td>
+          <td>Contractor</td>
+          <td><span class="badge badge-purple">Contractor-Manual</span></td>
+          <td>Phone</td>
+          <td>Semi-Auto</td>
+          <td>channel_router</td>
+          <td><span class="badge badge-red">✗ Blocked</span></td>
+          <td><span class="badge badge-red">✗ Blocked</span></td>
+        </tr>
+        <tr class="routing-row routing-mixed">
+          <td>Mixed</td>
+          <td>Mixed</td>
+          <td><span class="badge badge-red">Conflict-Hold</span></td>
+          <td>Unknown</td>
+          <td>Paused</td>
+          <td>manual</td>
+          <td><span class="badge badge-red">✗ Blocked</span></td>
+          <td><span class="badge badge-red">✗ Blocked</span></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div style="margin-top:20px">
+      <strong style="font-size:13px">Source Inference — 5-Step Algorithm</strong>
+      <table style="margin-top:8px">
+        <thead>
+          <tr><th>Step</th><th>Method</th><th>Trigger Condition</th><th>Assigned Source</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="badge badge-orange">1</span></td>
+            <td>Cross-DB email scan</td>
+            <td>Email found in EO Notion DB → EO source. Email found in Muqawil Notion DB → Contractors.</td>
+            <td>Engineering-Offices / Contractors</td>
+          </tr>
+          <tr>
+            <td><span class="badge badge-orange">2</span></td>
+            <td>Cross-DB phone scan</td>
+            <td>Normalised Saudi mobile matches EO or Muqawil DB mobile field</td>
+            <td>Engineering-Offices / Contractors</td>
+          </tr>
+          <tr>
+            <td><span class="badge badge-orange">3</span></td>
+            <td>Ministry domain inference</td>
+            <td>Email domain matches <code>.gov.sa</code>, <code>moc.gov.sa</code>, <code>housing.gov.sa</code> etc.</td>
+            <td>Engineering-Offices</td>
+          </tr>
+          <tr>
+            <td><span class="badge badge-orange">4</span></td>
+            <td>Apollo ID default</td>
+            <td>Has Apollo Contact ID + corporate email + NOT flagged by steps 1-3</td>
+            <td>Apollo</td>
+          </tr>
+          <tr>
+            <td><span class="badge badge-orange">5</span></td>
+            <td>Conflict detection</td>
+            <td>Record appears in >1 pipeline DB (both EO and Muqawil email sets)</td>
+            <td>Mixed + Conflict-Hold</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div style="margin-top:20px">
+      <strong style="font-size:13px">Dedup Canonical Winner Rules (dedup_resolver.py)</strong>
+      <table style="margin-top:8px">
+        <thead>
+          <tr><th>Priority</th><th>Condition</th><th>Winner</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>1st</td><td>Any record has <code>replied=True</code> or <code>meeting_booked=True</code></td><td>That record wins — live buying signal trumps everything</td></tr>
+          <tr><td>2nd</td><td>Personal email domain (gmail, hotmail…)</td><td>EO record > Muqawil record > Apollo record</td></tr>
+          <tr><td>3rd</td><td>Corporate email + Apollo Contact ID</td><td>Apollo record wins</td></tr>
+          <tr><td>4th</td><td>Ambiguous / no clear winner</td><td>Conflict-Hold + Manual Review flag</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════════
+     GUARD LOGIC
+════════════════════════════════════════════════════════════════════════════ -->
+<div class="card">
+  <div class="card-header"><span class="icon">🛡️</span> Automation Guard Logic</div>
+  <div class="card-body">
+    <div class="two-col">
+      <div>
+        <strong>auto_tasks.py — _is_orchestration_blocked()</strong>
+        <p style="color:var(--muted);font-size:12px;margin:6px 0 8px">Returns <code>(True, reason)</code> if ANY condition matches:</p>
+        <table>
+          <thead><tr><th>Condition</th><th>Block Reason</th></tr></thead>
+          <tbody>
+            <tr><td><code>Execution Mode = Paused</code></td><td>Record frozen</td></tr>
+            <tr><td><code>Execution Mode = Manual-Only</code></td><td>Wrong engine</td></tr>
+            <tr><td><code>Routing Authority = Conflict-Hold</code></td><td>Conflict pending review</td></tr>
+            <tr><td><code>Primary Pipeline ≠ Apollo</code> (when set)</td><td>Wrong engine for pipeline</td></tr>
+            <tr><td><code>Preferred Channel = WhatsApp</code></td><td>Use channel_router instead</td></tr>
+          </tbody>
+        </table>
+        <p style="color:var(--muted);font-size:12px;margin-top:8px">Backwards-compat: if ALL fields are empty → passes silently (pre-orchestrator records)</p>
+      </div>
+      <div>
+        <strong>auto_sequence.py — _seq_orchestration_blocked()</strong>
+        <p style="color:var(--muted);font-size:12px;margin:6px 0 8px">Same as above + additional condition:</p>
+        <table>
+          <thead><tr><th>Condition</th><th>Block Reason</th></tr></thead>
+          <tbody>
+            <tr><td><code>Execution Mode = Paused</code></td><td>Record frozen</td></tr>
+            <tr><td><code>Execution Mode = Manual-Only</code></td><td>Wrong engine</td></tr>
+            <tr><td><code>Execution Mode = Semi-Auto</code></td><td>No Apollo sequences for EO/Contractor</td></tr>
+            <tr><td><code>Routing Authority = Conflict-Hold</code></td><td>Conflict pending review</td></tr>
+            <tr><td><code>Primary Pipeline ≠ Apollo</code> (when set)</td><td>Wrong engine</td></tr>
+            <tr><td><code>Preferred Channel = WhatsApp / Phone</code></td><td>Non-email channel</td></tr>
+          </tbody>
+        </table>
+        <p style="color:var(--muted);font-size:12px;margin-top:8px">Stricter than auto_tasks — Semi-Auto contacts never enrolled in email sequences</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════════
+     COMMANDS
+════════════════════════════════════════════════════════════════════════════ -->
+<div class="card">
+  <div class="card-header"><span class="icon">💻</span> Command Reference</div>
+  <div class="card-body">
+    <strong>Pipeline Orchestrator</strong>
+    <div class="cmd-block"><span class="cmd-comment"># First run — dry-run to preview all inferred sources (no writes)</span>
+python governance/pipeline_orchestrator.py --dry-run
+
+<span class="cmd-comment"># Full run — assign orchestration fields to ALL contacts + companies</span>
+python governance/pipeline_orchestrator.py --full
+
+<span class="cmd-comment"># Incremental (default) — only untagged records (Pipeline Source is empty)</span>
+python governance/pipeline_orchestrator.py
+
+<span class="cmd-comment"># Contacts only — skip Companies pass (faster for validation)</span>
+python governance/pipeline_orchestrator.py --contacts-only
+
+<span class="cmd-comment"># Companies only — after contacts have been tagged</span>
+python governance/pipeline_orchestrator.py --companies-only
+
+<span class="cmd-comment"># Limit for testing</span>
+python governance/pipeline_orchestrator.py --dry-run --limit 100</div>
+
+    <strong style="display:block;margin-top:16px">Dedup Resolver</strong>
+    <div class="cmd-block"><span class="cmd-comment"># Scan all 3 DBs for cross-pipeline duplicates (read-only)</span>
+python governance/dedup_resolver.py
+
+<span class="cmd-comment"># Email-only matching (faster, more precise)</span>
+python governance/dedup_resolver.py --email-only
+
+<span class="cmd-comment"># Save report to data/dedup_report_cross_pipeline.json</span>
+python governance/dedup_resolver.py --save-report
+
+<span class="cmd-comment"># Limit for first test</span>
+python governance/dedup_resolver.py --limit 500 --save-report</div>
+
+    <strong style="display:block;margin-top:16px">Validate Guards (after orchestrator run)</strong>
+    <div class="cmd-block"><span class="cmd-comment"># Confirm auto_tasks correctly blocks EO/Contractor records</span>
+python automation/auto_tasks.py --dry-run
+
+<span class="cmd-comment"># Confirm auto_sequence correctly blocks non-Apollo records</span>
+python automation/auto_sequence.py --dry-run
+
+<span class="cmd-comment"># Health check — see orchestration summary in output</span>
+python monitoring/health_check.py</div>
+
+    <strong style="display:block;margin-top:16px">Manual trigger (GitHub Actions)</strong>
+    <div class="cmd-block"><span class="cmd-comment"># Run orchestrator once from GitHub Actions UI (manually dispatch)</span>
+<span class="cmd-comment"># Path: .github/workflows/daily_sync.yml → Run workflow → pick mode</span>
+<span class="cmd-comment"># NOTE: pipeline_orchestrator is NOT yet in the daily pipeline (add in v8.3)</span></div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════════
+     VALIDATION CHECKLIST
+════════════════════════════════════════════════════════════════════════════ -->
+<div class="card">
+  <div class="card-header"><span class="icon">✅</span> Validation Checklist — Before First Production Run</div>
+  <div class="card-body">
+    <div class="checklist">
+      <div class="check-item">
+        <div class="num">1</div>
+        <div class="text">
+          <div class="label">Create 10 new Notion properties in Contacts DB</div>
+          <div class="detail">All 10 fields listed in the schema above. 9 × Select, 1 × Text (Source History). Do NOT use multi-select — routing logic reads single values.</div>
+        </div>
+      </div>
+      <div class="check-item">
+        <div class="num">2</div>
+        <div class="text">
+          <div class="label">Create same 10 properties in Companies DB</div>
+          <div class="detail">Identical field names and types. The orchestrator writes both DBs in the same run.</div>
+        </div>
+      </div>
+      <div class="check-item">
+        <div class="num">3</div>
+        <div class="text">
+          <div class="label">Populate select options in Notion for each field</div>
+          <div class="detail">Notion requires options to exist before writing. Add all canonical values (listed in schema table) to each select field manually, OR let the orchestrator create them on first write (Notion API auto-creates new select options).</div>
+        </div>
+      </div>
+      <div class="check-item">
+        <div class="num">4</div>
+        <div class="text">
+          <div class="label">Confirm EO DB ID and field names</div>
+          <div class="detail">Verify <code>EO_NOTION_DB_ID = "b85c24be6aa941a395dc33fd1c5f566a"</code> and field names <code>"Main Email"</code> / <code>"Mobile"</code> / <code>"WhatsApp"</code> match actual Notion EO DB schema. Run <code>--dry-run --limit 10</code> to confirm lookups return results.</div>
+        </div>
+      </div>
+      <div class="check-item">
+        <div class="num">5</div>
+        <div class="text">
+          <div class="label">Confirm Muqawil DB ID and field names</div>
+          <div class="detail">Verify <code>MUQAWIL_NOTION_DB_ID = "25384c7f9128462b8737773004e7d1bd"</code> is correct. Confirm the email and phone field names used in <code>build_muqawil_lookup()</code> match actual Muqawil Notion DB schema.</div>
+        </div>
+      </div>
+      <div class="check-item">
+        <div class="num">6</div>
+        <div class="text">
+          <div class="label">Run dry-run and verify source distribution</div>
+          <div class="detail">Expected: ~99% Apollo, &lt;1% EO, &lt;0.1% Contractors, near-zero Mixed. If EO/Muqawil rate is unexpectedly high, the cross-DB email lookup may be over-matching — check for email field name mismatches.</div>
+        </div>
+      </div>
+      <div class="check-item">
+        <div class="num">7</div>
+        <div class="text">
+          <div class="label">Run auto_tasks.py --dry-run and check skipped_orchestration_guard count</div>
+          <div class="detail">Before orchestrator run: expect 0 skipped (fields empty = pass-through). After orchestrator run: expect N skipped equal to number of EO + Contractor + Mixed contacts in main CRM.</div>
+        </div>
+      </div>
+      <div class="check-item">
+        <div class="num">8</div>
+        <div class="text">
+          <div class="label">Run dedup_resolver.py and review report</div>
+          <div class="detail">Check <code>data/dedup_report_cross_pipeline.json</code> for any contacts that appear in both Apollo and EO/Muqawil. Review canonical recommendations — do NOT auto-delete until manually verified.</div>
+        </div>
+      </div>
+      <div class="check-item">
+        <div class="num">9</div>
+        <div class="text">
+          <div class="label">Run health_check.py and confirm orchestration section appears</div>
+          <div class="detail">Should see INFO lines showing source distribution (e.g., <code>[Orchestration] Source distribution: Apollo:44500 | Engineering-Offices:200 | ...</code>). WARNING if multi-source rate &gt; 5%.</div>
+        </div>
+      </div>
+      <div class="check-item">
+        <div class="num">10</div>
+        <div class="text">
+          <div class="label">Add orchestrator to daily pipeline (v8.3)</div>
+          <div class="detail">Once validated, add <code>python scripts/governance/pipeline_orchestrator.py</code> to Job 1 of <code>.github/workflows/daily_sync.yml</code> — run AFTER <code>daily_sync.py</code> and BEFORE <code>lead_score.py</code>.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════════
+     ROLLOUT ORDER
+════════════════════════════════════════════════════════════════════════════ -->
+<div class="card">
+  <div class="card-header"><span class="icon">🚀</span> Rollout Order — Lowest-Risk Deployment Sequence</div>
+  <div class="card-body">
+    <div class="phase">
+      <div class="phase-num">1</div>
+      <div class="phase-body">
+        <div class="phase-title">Create Notion fields (schema change — zero code risk)</div>
+        <div class="phase-sub">Add all 10 select/text properties to Contacts DB and Companies DB in Notion UI. No scripts touch these yet — safe to do any time. Existing records unaffected (fields will be empty).</div>
+      </div>
+    </div>
+    <div class="phase">
+      <div class="phase-num">2</div>
+      <div class="phase-body">
+        <div class="phase-title">Run <code>auto_tasks.py --dry-run</code> (baseline measurement)</div>
+        <div class="phase-sub">Capture <code>skipped_orchestration_guard = 0</code> as baseline — confirms the guard passes through silently when all orchestration fields are empty. Nothing written.</div>
+      </div>
+    </div>
+    <div class="phase">
+      <div class="phase-num">3</div>
+      <div class="phase-body">
+        <div class="phase-title">Run <code>pipeline_orchestrator.py --dry-run --contacts-only</code></div>
+        <div class="phase-sub">Preview source assignments for all contacts. Review console output — confirm expected distribution (~99% Apollo). Check that EO + Muqawil lookups find the right records. Fix any field name mismatches before writing.</div>
+      </div>
+    </div>
+    <div class="phase">
+      <div class="phase-num">4</div>
+      <div class="phase-body">
+        <div class="phase-title">Run <code>pipeline_orchestrator.py --contacts-only --limit 100</code> (small write)</div>
+        <div class="phase-sub">Write orchestration fields for first 100 contacts. Open Notion and spot-check 5–10 records: confirm Pipeline Source, Routing Authority, Execution Mode are populated correctly.</div>
+      </div>
+    </div>
+    <div class="phase">
+      <div class="phase-num">5</div>
+      <div class="phase-body">
+        <div class="phase-title">Run <code>pipeline_orchestrator.py --full</code> (full contacts write)</div>
+        <div class="phase-sub">Tag all contacts. Should complete in ~15–25 min depending on DB size and rate limits. Stats in <code>last_orchestration_stats.json</code>.</div>
+      </div>
+    </div>
+    <div class="phase">
+      <div class="phase-num">6</div>
+      <div class="phase-body">
+        <div class="phase-title">Run <code>pipeline_orchestrator.py --companies-only</code> (company plurality vote)</div>
+        <div class="phase-sub">After contacts are fully tagged, company source is derived from the plurality of their contacts' sources. Run separately so contact tagging is complete before the vote.</div>
+      </div>
+    </div>
+    <div class="phase">
+      <div class="phase-num">7</div>
+      <div class="phase-body">
+        <div class="phase-title">Validate guards: <code>auto_tasks.py --dry-run</code> + <code>auto_sequence.py --dry-run</code></div>
+        <div class="phase-sub">Now that fields are populated, <code>skipped_orchestration_guard</code> should equal the number of EO + Contractor + Mixed contacts. Confirm no legitimate Apollo HOT/WARM contacts are being blocked.</div>
+      </div>
+    </div>
+    <div class="phase">
+      <div class="phase-num">8</div>
+      <div class="phase-body">
+        <div class="phase-title">Run <code>dedup_resolver.py --save-report</code> and review</div>
+        <div class="phase-sub">Check <code>data/dedup_report_cross_pipeline.json</code> for genuine cross-pipeline duplicates. Manually resolve any Conflict-Hold cases. This is advisory — no records are deleted.</div>
+      </div>
+    </div>
+    <div class="phase">
+      <div class="phase-num">9</div>
+      <div class="phase-body">
+        <div class="phase-title">Add orchestrator to GitHub Actions daily pipeline (v8.3)</div>
+        <div class="phase-sub">In <code>.github/workflows/daily_sync.yml</code>, add as Job 1 Step 2 (after <code>daily_sync.py</code>, before <code>ai_sales_actions_enricher.py</code>). Use <code>continue-on-error: true</code>. Run <code>--incremental</code> mode in daily pipeline (only untagged records). Upload <code>last_orchestration_stats.json</code> in artifact step.</div>
+      </div>
+    </div>
+    <div class="phase">
+      <div class="phase-num">10</div>
+      <div class="phase-body">
+        <div class="phase-title">(Future) Build <code>channel_router.py</code> for EO + Contractor outreach</div>
+        <div class="phase-sub">Records with <code>Next Best Engine = channel_router</code> currently have no automation. The channel router will handle WhatsApp queue generation for EO contacts and phone call queue for Contractor contacts. This is a separate build — not blocking any current functionality.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════════
+     WHAT IS NOT YET BUILT
+════════════════════════════════════════════════════════════════════════════ -->
+<div class="card">
+  <div class="card-header"><span class="icon">🔲</span> Known Gaps — Pending Future Work</div>
+  <div class="card-body">
+    <table>
+      <thead>
+        <tr><th>Item</th><th>Status</th><th>Impact</th><th>When</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>channel_router.py</strong></td>
+          <td><span class="badge badge-yellow">Not built</span></td>
+          <td>EO and Contractor contacts have <code>Next Best Engine = channel_router</code> but no script processes them. They are correctly blocked from Apollo automation — but have no alternative engine yet.</td>
+          <td>Phase 4 / v9.0</td>
+        </tr>
+        <tr>
+          <td><strong>morning_brief.py orchestration section</strong></td>
+          <td><span class="badge badge-yellow">Not modified</span></td>
+          <td>health_check.py reports orchestration stats; morning_brief.py does not. Add a "Multi-Source Conflicts" section and "EO Queue Size" to the daily brief.</td>
+          <td>v8.3 backlog</td>
+        </tr>
+        <tr>
+          <td><strong>EO Notion fields (7 new)</strong></td>
+          <td><span class="badge badge-yellow">Schema only</span></td>
+          <td>GTM strategy requires Channel Priority, WA Message Type, WhatsApp Sent, WhatsApp Replied, WA Sent Date, Meeting Booked Via, Re-engagement Sent fields in EO DB. These are for the future channel_router.</td>
+          <td>Before channel_router</td>
+        </tr>
+        <tr>
+          <td><strong>Notion views: 📱 WA Queue + 📞 Call Queue</strong></td>
+          <td><span class="badge badge-yellow">Not created</span></td>
+          <td>Operator needs filtered views of EO contacts (WhatsApp pending) and Contractor contacts (call pending). Create manually in Notion filtered on <code>Next Best Engine = channel_router</code> + <code>Preferred Channel = WhatsApp/Phone</code>.</td>
+          <td>Before first EO outreach</td>
+        </tr>
+        <tr>
+          <td><strong>pipeline_orchestrator in daily_sync.yml</strong></td>
+          <td><span class="badge badge-yellow">Not in pipeline</span></td>
+          <td>Orchestrator must be run manually until validated. Add to Job 1 Step 2 in v8.3 after validation steps 1–8 above are complete.</td>
+          <td>After rollout step 9</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════════
+     DECISION LOG ENTRY
+════════════════════════════════════════════════════════════════════════════ -->
+<div class="card">
+  <div class="card-header"><span class="icon">📋</span> Decision #38 — Pipeline Orchestration Layer v1.0</div>
+  <div class="card-body" style="font-size:13px">
+    <p style="margin-bottom:10px"><strong>Problem:</strong> Decision #35 (Activation-First) removed the pre-outreach gate, enabling Apollo sync to pull in contacts from any pipeline. Without source labeling, <code>auto_tasks</code> and <code>auto_sequence</code> would fire formal corporate automation at Engineering Office (WhatsApp-first) and Contractor (call-first) contacts that happen to have Apollo records.</p>
+    <p style="margin-bottom:10px"><strong>Solution:</strong> 10-field deterministic routing schema + pipeline_orchestrator.py + read-only guards in automation scripts. All guards are backwards-compatible — empty fields pass through silently, so no existing behavior changes until the orchestrator has run.</p>
+    <p style="margin-bottom:10px"><strong>Design principle:</strong> The orchestrator never modifies the EO or Muqawil databases — it is read-only on those DBs and writes only to the main Apollo Contacts/Companies DBs. This preserves the isolation of specialist pipelines.</p>
+    <p><strong>Future state:</strong> When <code>channel_router.py</code> is built, EO contacts with <code>Next Best Engine = channel_router</code> will flow into a WhatsApp queue; Contractor contacts will flow into a phone call queue. The orchestration schema written today will remain valid unchanged.</p>
+  </div>
+</div>
+
+</div><!-- /container -->
+
+<footer>
+  AI Sales OS v8.2 — Pipeline Orchestration Layer v1.0 &nbsp;|&nbsp;
+  Decision #38 &nbsp;|&nbsp;
+  April 18, 2026 &nbsp;|&nbsp;
+  Generated by Claude Operating Layer
+</footer>
+
+</body>
+</html>

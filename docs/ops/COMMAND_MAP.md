@@ -2,8 +2,8 @@
 
 **كل سكربت، تصنيفه، ومتى يعمل. مرجع واحد فقط.**
 
-الإصدار: v2.0 — Operator-First
-آخر تحديث: 2026-04-10
+الإصدار: v8.3 — Activation-First + Pipeline Orchestration + Channel Router
+آخر تحديث: 2026-04-18
 
 ---
 
@@ -26,7 +26,7 @@
 
 | السكربت | التصنيف | متى يعمل | ماذا يفعل | الأمر |
 |---|---|---|---|---|
-| `core/daily_sync.py` | **ACTIVE** | يوميًا 7:00 AM KSA | Apollo → Notion sync | تلقائي في Job 1 |
+| `core/daily_sync.py` | **ACTIVE** | يوميًا 7:00 AM KSA | Apollo → Notion sync (v8.0 Activation-First: owner+email فقط) | تلقائي في Job 1 (`--gate audit`) |
 | `core/notion_helpers.py` | **BACKGROUND** | يُستدعى من سكربتات أخرى | Notion API utilities | — |
 | `core/constants.py` | **BACKGROUND** | يُستورد من كل السكربتات | Field names + thresholds | — |
 | `core/doc_sync_checker.py` | **MANUAL ONLY** | عند إنهاء جلسة تطوير | يكشف drift بين docs والكود | `python scripts/core/doc_sync_checker.py --strict` |
@@ -37,17 +37,18 @@
 |---|---|---|---|---|
 | `scoring/lead_score.py` | **ACTIVE** | يوميًا بعد sync | يُسجّل كل جهات الاتصال | تلقائي في Job 1 |
 | `scoring/action_ready_updater.py` | **ACTIVE** | يوميًا بعد scoring | يضبط Action Ready checkbox | تلقائي في Job 1 |
+| `scoring/company_priority_scorer.py` | **ACTIVE** | يوميًا بعد Action Ready | Decision Layer CPS + Priority Tier (P1/P2/P3) + Best Contact | تلقائي في Job 1 (`--execute --force`) |
 | `scoring/score_calibrator.py` | **ACTIVE** (weekly) | الأحد 8:00 AM | يحلل أوزان scoring، review-only | تلقائي |
 
 ### Automation
 
 | السكربت | التصنيف | متى يعمل | ماذا يفعل | الأمر |
 |---|---|---|---|---|
-| `automation/auto_tasks.py` | **ACTIVE** | يوميًا Job 2 | ينشئ مهام company-level | تلقائي |
+| `automation/auto_tasks.py` | **ACTIVE** | يوميًا Job 2 | ينشئ مهام CPS-Driven (P1→Urgent Call/Strategic Email, P2→Follow-up/Scheduled Call) | تلقائي |
 | `automation/auto_sequence.py` | **ACTIVE** | يوميًا Job 2 | يُدخل contacts في Apollo sequences | تلقائي |
-| `automation/outcome_tracker.py` | **ACTIVE** | يوميًا Job 2 | يغلق loop Task → Contact | تلقائي (`--execute`) |
-| `automation/cleanup_overdue_tasks.py` | **ONE-TIME** | انتهى | تنظيف legacy tasks قبل v5.0 | لا تُشغّل |
-| `automation/outcome_tracker_backup.py` | **DEPRECATED** | — | نسخة قديمة | archive/ |
+| `automation/outcome_tracker.py` | **ACTIVE** | يوميًا Job 1 | v2.0 — يغلق loop Task → Contact بـ 6 outcomes + Sales Outcome | تلقائي (`--execute`) |
+| `automation/lead_inbox_mover.py` | **MANUAL ONLY** | يدوي | ينقل Qualified leads إلى CRM | `python automation/lead_inbox_mover.py --mode forward` |
+| `automation/channel_router.py` | **MANUAL ONLY** | يدوي (EO + Contractor) | v1.0 — 4-track classifier، WhatsApp/phone queue | `python automation/channel_router.py --execute` |
 
 ### Governance
 
@@ -56,30 +57,34 @@
 | `governance/ingestion_gate.py` | **BACKGROUND** | مدمج في daily_sync | يفلتر بيانات Apollo الواردة | — |
 | `governance/data_governor.py` | **MANUAL ONLY** | شهريًا | يدقق ويؤرشف غير المؤهل | `python scripts/governance/data_governor.py --dry-run` |
 | `governance/audit_ownership.py` | **MANUAL ONLY** | شهريًا | يدقق فجوات الملكية | `python scripts/governance/audit_ownership.py` |
-| `governance/archive_unqualified.py` | **MANUAL ONLY** | عند الحاجة | يؤرشف contacts بلا owner/email | `python scripts/governance/archive_unqualified.py --dry-run` |
-| `governance/fix_seniority.py` | **ONE-TIME** | انتهى | Migration "C suite" → "C-Suite" | لا تُشغّل |
+| `governance/pipeline_orchestrator.py` | **ACTIVE** | يوميًا Job 2 (`--limit 500`) | v1.0 — يضع tags للمصدر + Routing Authority + Next Best Engine | تلقائي |
+| `governance/dedup_resolver.py` | **MANUAL ONLY** | عند الشك | v1.0 — يكشف تكرارات cross-pipeline (non-destructive) | `python scripts/governance/dedup_resolver.py` |
+| `governance/full_reset_notion.py` | **⚠️ ADMIN ONLY** | أبداً في production | مسح كامل لقواعد البيانات | ⚠️ خطير |
 
 ### Enrichment
 
 | السكربت | التصنيف | متى يعمل | ماذا يفعل | الأمر |
 |---|---|---|---|---|
 | `enrichment/job_postings_enricher.py` | **ACTIVE** | يوميًا Job 1 (`--limit 50`) | Intent proxy من Apollo jobs | تلقائي |
-| `enrichment/analytics_tracker.py` | **ACTIVE** | يوميًا Job 2 (`--days 7`) | sync engagement من Apollo | تلقائي |
+| `enrichment/analytics_tracker.py` | **ACTIVE** | يوميًا Job 1 (`--days 7`) | sync engagement من Apollo | تلقائي |
+| `enrichment/ai_sales_actions_enricher.py` | **ACTIVE** | يوميًا Job 1 (`--execute --limit 200`) | يُحلل AI Sales Actions → sub-fields (AI Priority/Fit/Tone/Call Hook) | تلقائي |
+| `enrichment/reply_intelligence.py` | **MANUAL ONLY** | يدوي / مجدول | يصنّف الردود (Status/Reason/Probability/Action) | `python enrichment/reply_intelligence.py --dry-run` |
 | `enrichment/muhide_strategic_analysis.py` | **FROZEN** (batch) / **MANUAL ONLY** (--limit) | لا batch run | AI scoring شركات ضد ICP | فقط يدويًا مع `--limit ≤ 20` |
 
 ### Meetings
 
 | السكربت | التصنيف | متى يعمل | ماذا يفعل | الأمر |
 |---|---|---|---|---|
-| `meetings/meeting_tracker.py` | **ACTIVE** | يوميًا Job 2 (`--days 7`) | sync الاجتماعات | تلقائي |
+| `meetings/meeting_tracker.py` | **ACTIVE** | يوميًا Job 1 (`--days 7`) | sync الاجتماعات | تلقائي |
 | `meetings/meeting_analyzer.py` | **ACTIVE** | يوميًا Job 2 (`--limit 10`) | AI analysis لملاحظات الاجتماع | تلقائي (يتطلب ANTHROPIC_API_KEY) |
-| `meetings/opportunity_manager.py` | **ACTIVE** | يوميًا Job 2 | Meetings → Opportunities | تلقائي |
+| `meetings/opportunity_manager.py` | **ACTIVE** | يوميًا Job 1 | Meetings → Opportunities | تلقائي |
 
 ### Monitoring
 
 | السكربت | التصنيف | متى يعمل | ماذا يفعل | الأمر |
 |---|---|---|---|---|
 | `monitoring/health_check.py` | **ACTIVE** | يوميًا Job 2 | فحص صحة pipeline | تلقائي |
+| `monitoring/conversion_dashboard.py` | **ACTIVE** | يوميًا Job 2 (`--days 30`) | v1.0 — 8-stage funnel + owner perf + loss analysis | تلقائي |
 | `monitoring/morning_brief.py` | **FROZEN** (daily) / **MANUAL ONLY** (weekly) | لا daily run | تقرير markdown | `python scripts/monitoring/morning_brief.py --days 7 --output file` |
 | `monitoring/dashboard_generator.py` | **FROZEN** (daily) / **MANUAL ONLY** (monthly) | لا daily run | يولّد HTML dashboard | يدويًا شهريًا فقط عند الحاجة |
 
@@ -106,29 +111,34 @@
 
 ---
 
-## ما يعمل تلقائيًا يوميًا — الخلاصة
+## ما يعمل تلقائيًا يوميًا — الخلاصة (v8.3)
 
-Pipeline واحد، 2 jobs، 13 خطوة:
+Pipeline واحد، 2 jobs، 16 خطوة — Safe Execution Order (Decision #29):
 
-**Job 1 (Sync/Score):**
-1. `daily_sync.py --mode incremental --hours 26`
-2. `job_postings_enricher.py --limit 50`
-3. `lead_score.py`
-4. `action_ready_updater.py`
+**Job 1 (Sync → Signals → Score):**
+1. `core/daily_sync.py --mode incremental --hours 26 --gate audit --enrich-mode missing`
+2. `enrichment/ai_sales_actions_enricher.py --execute --limit 200`
+3. `enrichment/analytics_tracker.py --days 7`
+4. `automation/outcome_tracker.py --execute`
+5. `meetings/meeting_tracker.py --days 7`
+6. `meetings/opportunity_manager.py`
+7. `enrichment/job_postings_enricher.py --limit 50`
+8. `scoring/lead_score.py`
+9. `scoring/action_ready_updater.py`
+10. `scoring/company_priority_scorer.py --execute --force`
 
-**Job 2 (Action/Track):**
-5. `auto_tasks.py`
-6. `auto_sequence.py --limit 50`
-7. `meeting_tracker.py --days 7`
-8. `meeting_analyzer.py --limit 10`
-9. `opportunity_manager.py`
-10. `analytics_tracker.py --days 7`
-11. `outcome_tracker.py --execute`
-12. `health_check.py`
-13. `dashboard_generator.py` (**سيُجمَّد** في v2.0)
+**Job 2 (Action → Track → Observe):**
+11. `governance/pipeline_orchestrator.py --contacts-only --limit 500`
+12. `automation/auto_tasks.py`
+13. `automation/auto_sequence.py --limit 50`
+14. `meetings/meeting_analyzer.py --limit 10` (اختياري — يحتاج ANTHROPIC_API_KEY)
+15. `monitoring/health_check.py`
+16. `monitoring/conversion_dashboard.py --days 30`
 
 **Weekly:**
-- `score_calibrator.py --days 30 --export` (Sundays, review only)
+- `scoring/score_calibrator.py --days 30 --export` (Sundays, review only)
+
+**Frozen (ليس في pipeline التلقائي):** `morning_brief.py`، `dashboard_generator.py`
 
 ---
 

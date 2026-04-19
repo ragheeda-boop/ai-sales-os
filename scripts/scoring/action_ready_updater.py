@@ -46,7 +46,9 @@ from core.constants import (
 # ─── Config ──────────────────────────────────────────────────────────────────
 
 MAX_WORKERS = 3
-BLOCKED_STAGES = {"customer", "churned"}
+# v2.0 (2026-04-18): added "archived" — Wrong Contact contacts are archived by
+# outcome_tracker and must not re-enter the Action Engine.
+BLOCKED_STAGES = {"customer", "churned", "archived"}
 
 # ─── Logging ─────────────────────────────────────────────────────────────────
 
