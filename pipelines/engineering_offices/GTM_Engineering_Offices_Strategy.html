@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<title>Engineering Offices GTM Strategy — MUHIDE</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0b0e17; color: #dce3ef; line-height: 1.7; }
+
+/* Layout */
+.sidebar { position: fixed; left: 0; top: 0; width: 220px; height: 100vh; background: #0d1120; border-right: 1px solid #1e2840; overflow-y: auto; padding: 20px 0; z-index: 100; }
+.sidebar a { display: block; padding: 8px 20px; font-size: 12px; color: #64748b; text-decoration: none; border-right: 2px solid transparent; transition: all 0.2s; }
+.sidebar a:hover, .sidebar a.active { color: #F57C1E; border-right-color: #F57C1E; background: rgba(245,124,30,0.05); }
+.sidebar .section-header { padding: 16px 20px 6px; font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase; color: #334155; }
+.main { margin-left: 220px; padding: 40px; max-width: 960px; }
+
+/* Headers */
+.page-title { font-size: 30px; font-weight: 800; color: #fff; margin-bottom: 6px; }
+.page-sub { color: #64748b; font-size: 14px; margin-bottom: 30px; }
+h2 { font-size: 20px; font-weight: 700; color: #F57C1E; margin: 40px 0 16px; padding-top: 20px; border-top: 1px solid #1e2840; display: flex; align-items: center; gap: 10px; }
+h2:first-of-type { border-top: none; margin-top: 10px; }
+h3 { font-size: 15px; font-weight: 700; color: #94a3b8; margin: 20px 0 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+h4 { font-size: 14px; font-weight: 600; color: #cbd5e1; margin: 14px 0 8px; }
+p { margin-bottom: 12px; font-size: 14px; color: #b0bcd4; }
+strong { color: #e2e8f0; }
+
+/* Blocks */
+.verdict { border-radius: 10px; padding: 16px 20px; margin: 14px 0; font-size: 13px; line-height: 1.7; }
+.v-red    { background: #1a0808; border-left: 4px solid #ef4444; }
+.v-green  { background: #071a0e; border-left: 4px solid #22c55e; }
+.v-yellow { background: #1a1108; border-left: 4px solid #eab308; }
+.v-blue   { background: #080d1a; border-left: 4px solid #3b82f6; }
+.v-orange { background: #1a0c04; border-left: 4px solid #F57C1E; }
+
+.verdict .label { font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 6px; }
+.v-red .label    { color: #f87171; }
+.v-green .label  { color: #4ade80; }
+.v-yellow .label { color: #facc15; }
+.v-blue .label   { color: #60a5fa; }
+.v-orange .label { color: #F57C1E; }
+
+/* Tables */
+table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 16px 0; }
+th { background: #0d1120; color: #64748b; padding: 10px 14px; text-align: left; font-weight: 600; border-bottom: 1px solid #1e2840; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+td { padding: 10px 14px; border-bottom: 1px solid #141b2d; vertical-align: top; }
+tr:hover td { background: #0f1628; }
+
+/* Tags */
+.tag { display: inline-block; padding: 2px 9px; border-radius: 10px; font-size: 11px; font-weight: 700; }
+.t-red    { background: #2d0a0a; color: #f87171; }
+.t-green  { background: #0a2d15; color: #4ade80; }
+.t-orange { background: #2d1504; color: #fb923c; }
+.t-blue   { background: #0a1a2d; color: #60a5fa; }
+.t-yellow { background: #2d2004; color: #fbbf24; }
+.t-gray   { background: #1a1e28; color: #94a3b8; }
+.t-purple { background: #1a0d2d; color: #a78bfa; }
+
+/* Grid */
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 16px 0; }
+.grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; margin: 16px 0; }
+.card { background: #0d1120; border: 1px solid #1e2840; border-radius: 10px; padding: 18px; }
+.card .card-title { font-size: 13px; font-weight: 700; color: #94a3b8; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+.card .card-num { font-size: 30px; font-weight: 800; line-height: 1; margin-bottom: 4px; }
+.card .card-sub { font-size: 12px; color: #475569; }
+.cn-green  { color: #4ade80; }
+.cn-orange { color: #F57C1E; }
+.cn-red    { color: #f87171; }
+.cn-blue   { color: #60a5fa; }
+.cn-yellow { color: #fbbf24; }
+
+/* Steps */
+.step { display: flex; gap: 16px; margin: 14px 0; }
+.step-num { width: 32px; height: 32px; border-radius: 50%; background: #F57C1E; color: #fff; font-weight: 800; font-size: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px; }
+.step-body {}
+.step-title { font-size: 14px; font-weight: 700; color: #e2e8f0; margin-bottom: 4px; }
+.step-desc { font-size: 13px; color: #94a3b8; }
+
+/* Day plan */
+.day-block { background: #0d1120; border: 1px solid #1e2840; border-radius: 8px; margin: 10px 0; overflow: hidden; }
+.day-header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid #1e2840; }
+.day-num { background: #F57C1E; color: #fff; font-weight: 800; font-size: 12px; padding: 3px 10px; border-radius: 12px; }
+.day-title { font-size: 14px; font-weight: 700; color: #e2e8f0; }
+.day-focus { font-size: 11px; color: #64748b; margin-left: auto; }
+.day-body { padding: 14px 16px; }
+.day-item { font-size: 13px; color: #94a3b8; padding: 4px 0; border-bottom: 1px solid #141b2d; }
+.day-item:last-child { border: none; }
+.day-item::before { content: "→ "; color: #F57C1E; font-weight: 700; }
+
+/* Message templates */
+.msg-box { background: #080d1a; border: 1px solid #1e3a5c; border-radius: 8px; padding: 16px; margin: 12px 0; font-size: 13px; }
+.msg-box .msg-label { font-size: 11px; color: #3b82f6; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
+.msg-box .msg-text { color: #cbd5e1; line-height: 1.8; background: #0d1525; padding: 12px; border-radius: 6px; }
+.msg-box .msg-text.arabic { direction: rtl; font-size: 14px; }
+.msg-box .msg-context { font-size: 11px; color: #475569; margin-top: 8px; }
+
+/* Script/code */
+.code-block { background: #060912; border: 1px solid #1e2840; border-radius: 8px; padding: 16px; font-family: 'Consolas', monospace; font-size: 12px; color: #94a3b8; margin: 14px 0; overflow-x: auto; }
+
+/* Priority matrix */
+.matrix { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin: 16px 0; background: #1e2840; border-radius: 10px; overflow: hidden; }
+.matrix-cell { padding: 16px; }
+.mc-p1 { background: #0a2d10; }
+.mc-p2 { background: #1a2a08; }
+.mc-p3 { background: #1a1508; }
+.mc-p4 { background: #1a0808; }
+.mc-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
+.mc-p1 .mc-label { color: #4ade80; }
+.mc-p2 .mc-label { color: #a3e635; }
+.mc-p3 .mc-label { color: #fbbf24; }
+.mc-p4 .mc-label { color: #f87171; }
+.mc-body { font-size: 12px; color: #94a3b8; }
+
+/* Insight callout */
+.insight { background: linear-gradient(135deg, #0d1828 0%, #0a1520 100%); border: 1px solid #1e3a5c; border-radius: 10px; padding: 18px 20px; margin: 20px 0; }
+.insight .insight-icon { font-size: 20px; margin-bottom: 8px; }
+.insight .insight-title { font-size: 14px; font-weight: 700; color: #60a5fa; margin-bottom: 8px; }
+.insight p { color: #94a3b8; font-size: 13px; }
+
+.separator { border: none; border-top: 1px solid #1e2840; margin: 30px 0; }
+</style>
+</head>
+<body>
+
+<div class="sidebar">
+  <div class="section-header">Navigation</div>
+  <a href="#diagnostic">1. Diagnostic</a>
+  <a href="#strategic">2. Strategic Model</a>
+  <a href="#segmentation">3. Segmentation</a>
+  <a href="#channel">4. Channel Strategy</a>
+  <a href="#conversion">5. Conversion Engine</a>
+  <a href="#system">6. AI Sales OS Upgrades</a>
+  <a href="#execution">7. 14-Day Plan</a>
+  <a href="#metrics">8. Success Metrics</a>
+</div>
+
+<div class="main">
+
+<div class="page-title">Engineering Offices — Full GTM Strategy</div>
+<div class="page-sub">RevOps Architecture + Execution Blueprint | MUHIDE AI Sales OS | April 2026</div>
+
+<div class="grid3">
+  <div class="card"><div class="card-title">Total Pipeline</div><div class="card-num cn-blue">734</div><div class="card-sub">engineering offices targeted</div></div>
+  <div class="card"><div class="card-title">Interested Signal</div><div class="card-num cn-green">59</div><div class="card-sub">8.1% — ready to convert now</div></div>
+  <div class="card"><div class="card-title">Unconverted Stale</div><div class="card-num cn-yellow">603</div><div class="card-sub">completed sequence, no reply</div></div>
+</div>
+
+<!-- ═══════════════════════════════════════════════ -->
+<h2 id="diagnostic">🔍 1. DIAGNOSTIC — WHAT IS ACTUALLY HAPPENING</h2>
+
+<div class="insight">
+  <div class="insight-icon">🧬</div>
+  <div class="insight-title">Root Cause: You built a corporate B2B engine pointed at individual professionals</div>
+  <p>75.2% of your 731 contacts use personal email (Gmail / Hotmail / Yahoo). 72.7% have no recorded company name. This is not a B2B prospect list — this is a list of individual engineers who happen to run their own practices. Apollo's sequence logic, your messaging, and your conversion architecture were designed for corporate buyers with procurement processes. That's the core mismatch.</p>
+</div>
+
+<h3>What Is Working</h3>
+<div class="verdict v-green">
+  <div class="label">✅ Strong</div>
+  <strong>36.5% email open rate is excellent.</strong> Industry average for cold outreach is 15-20%. Your list is clean, your subject lines are working, and you've validated that these contacts ARE active and DO check their email. The deliverability problem (67 bounced) is contained and manageable. The data infrastructure — Apollo sync, Notion CRM, Python automation — is production-grade and ahead of where most startups are at this stage.
+</div>
+
+<h3>What Is Broken</h3>
+
+<div class="verdict v-red">
+  <div class="label">❌ Broken #1 — Single Channel</div>
+  <strong>Email-only outreach to personal inboxes fails at conversion.</strong> When a personal Gmail account receives a sequence of 4 corporate B2B emails over 3 months, the recipient mentally categorizes it as newsletter/spam — even if they open it. Opening ≠ interest. Interest requires personal contact (WhatsApp or call) and a human on the other end.
+</div>
+
+<div class="verdict v-red">
+  <div class="label">❌ Broken #2 — No Post-Interest System</div>
+  <strong>The 59 "Interested" contacts are sitting in Notion with no automated next action.</strong> The Apollo sequence ends. The AI Sales OS creates a task — but there's no defined conversation script, no meeting booking link, no WhatsApp trigger, no urgency mechanism. Interested contacts go cold in 48-72 hours without a human touch.
+</div>
+
+<div class="verdict v-red">
+  <div class="label">❌ Broken #3 — Message-Market Mismatch</div>
+  <strong>The messaging talks to a "company" that doesn't exist.</strong> An engineer running a 2-person office doesn't think about "B2B trade governance." He thinks: "I completed the project 6 months ago and the contractor still hasn't paid me." Your message needs to speak that language. "تأخير استلام المستحقات" not "تحسين سلسلة التوريد."
+</div>
+
+<div class="verdict v-red">
+  <div class="label">❌ Broken #4 — 603 Stale Contacts with No Re-Engagement Plan</div>
+  <strong>603 contacts saw 4 emails and didn't reply. They are NOT dead leads.</strong> They have a product-message fit problem, not a no-need problem. Sending the same sequence again will fail. A completely different channel + a different angle will get a different result.
+</div>
+
+<div class="verdict v-yellow">
+  <div class="label">⚠️ Partially Broken — Segmentation</div>
+  <strong>All 734 are treated identically.</strong> No differentiation between a 50-person consulting firm in Riyadh and a solo architect in Medina. The CPS (Company Priority Score) in AI Sales OS is calibrated for corporate B2B, not for this segment. The segment needs its own scoring logic.
+</div>
+
+<h3>What Is Missing</h3>
+<table>
+  <thead><tr><th>Missing Element</th><th>Business Impact</th><th>Urgency</th></tr></thead>
+  <tbody>
+    <tr><td>WhatsApp outreach automation</td><td>243 contacts reachable NOW via a 10x higher-engagement channel</td><td><span class="tag t-red">Critical</span></td></tr>
+    <tr><td>Conversion script for "Interested" contacts</td><td>59 leads going cold today</td><td><span class="tag t-red">Critical</span></td></tr>
+    <tr><td>Meeting booking system (Calendly or equivalent)</td><td>No frictionless path from interest to meeting</td><td><span class="tag t-orange">High</span></td></tr>
+    <tr><td>Segment-specific messaging by pain intensity</td><td>Generic message reduces conversion 40-60%</td><td><span class="tag t-orange">High</span></td></tr>
+    <tr><td>Re-engagement campaign for 603 stale</td><td>~30 additional meetings if 5% conversion on stale</td><td><span class="tag t-yellow">Medium</span></td></tr>
+    <tr><td>Referral/social proof mechanism</td><td>Trust is the #1 barrier in KSA for new financial products</td><td><span class="tag t-yellow">Medium</span></td></tr>
+  </tbody>
+</table>
+
+<!-- ═══════════════════════════════════════════════ -->
+<h2 id="strategic">🧠 2. STRATEGIC MODEL — HOW ENGINEERING OFFICES ACTUALLY BUY</h2>
+
+<div class="insight">
+  <div class="insight-icon">🇸🇦</div>
+  <div class="insight-title">The Saudi Engineering Office Buyer Archetype</div>
+  <p>This is typically a licensed Saudi engineer (or a firm with a Saudi license holder) running a practice of 1-15 people. Their business model: take commissions from projects, hire subcontractors, get paid on project milestones. The fundamental tension of their business is the cash flow gap between when they must pay (subcontractors, materials, rent) and when they receive payment (client, government, contractor). This is their PRIMARY financial stress. Every decision they make about financial products runs through one question: "Does this make me get paid faster or cost me less?"</p>
+</div>
+
+<h3>Decision-Making Pattern</h3>
+<table>
+  <thead><tr><th>Stage</th><th>What Happens</th><th>Trigger</th><th>Your Job</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Awareness</strong></td><td>Sees your message, skims it, archives</td><td>Subject line grabs attention</td><td>Make the subject about their pain, not your product</td></tr>
+    <tr><td><strong>Curiosity</strong></td><td>Opens 2-3 times, maybe clicks</td><td>Relevance to active pain</td><td>One-click proof that you solve real problems (case study/numbers)</td></tr>
+    <tr><td><strong>Trust Trigger</strong></td><td>Seeks validation from peers</td><td>WhatsApp/personal contact</td><td>Reference customer in same segment, government affiliation signals</td></tr>
+    <tr><td><strong>Conversation</strong></td><td>Asks questions (price, how it works, who uses it)</td><td>Personal outreach (WA or call)</td><td>Short answers, no decks, focus on their specific scenario</td></tr>
+    <tr><td><strong>Decision</strong></td><td>Owner decides unilaterally (no committee)</td><td>Low risk, easy to try</td><td>Free trial / no commitment first transaction</td></tr>
+    <tr><td><strong>Conversion</strong></td><td>Completes onboarding</td><td>Frictionless KYB process</td><td>3-step onboarding max</td></tr>
+  </tbody>
+</table>
+
+<h3>Critical Cultural & Behavioral Factors (KSA-Specific)</h3>
+
+<div class="verdict v-blue">
+  <div class="label">KSA REALITY #1 — WhatsApp IS the Business Phone</div>
+  Engineers in Saudi Arabia conduct the majority of their client communication via WhatsApp. A business WhatsApp message from an unknown number with a credible first line will be read. The same message in email will be ignored. Conversion rate differential: WhatsApp reply rate ~15-25% vs email reply rate ~1-3% for this segment.
+</div>
+
+<div class="verdict v-blue">
+  <div class="label">KSA REALITY #2 — Trust Flows Through References, Not Brands</div>
+  "من يستخدمها؟" is the first question. Before asking about price or features, Saudi business owners want to know who else in their network or sector uses the product. A single recognizable name in the same industry closes more deals than 10 feature slides.
+</div>
+
+<div class="verdict v-blue">
+  <div class="label">KSA REALITY #3 — Vision 2030 Creates Urgency on Both Sides</div>
+  Government projects under Vision 2030 have aggressive timelines but chronic payment delays. An engineering office working on a 2030 project is almost certainly experiencing cash flow pressure right now. This is your #1 entry angle — not "technology" but "نساعدك تستلم مستحقاتك من مشاريع 2030 أسرع."
+</div>
+
+<div class="verdict v-blue">
+  <div class="label">KSA REALITY #4 — Decision Speed Is Fast IF Trust Is Established</div>
+  Unlike corporate buyers with 3-6 month procurement cycles, individual engineer-owners make decisions in 1-2 weeks once trust is established. The bottleneck is NOT decision speed — it's trust establishment. Once an engineer trusts you, he can sign up today.
+</div>
+
+<!-- ═══════════════════════════════════════════════ -->
+<h2 id="segmentation">🧩 3. SEGMENTATION — FOUR TIERS, FOUR STRATEGIES</h2>
+
+<p>Stop treating all 734 as one segment. The correct segmentation for this list is based on <strong>engagement signal + contact type + size indicator</strong>.</p>
+
+<div class="grid2">
+  <div class="card">
+    <div class="card-title" style="color:#4ade80">🔥 TIER 1 — HOT (59 contacts)</div>
+    <h4>Who they are</h4>
+    <p style="font-size:12px;">Replied directly OR Apollo marked "Interested/Scheduled" — these engineers already signaled intent. They exist across all firm sizes but represent the highest conversion probability.</p>
+    <h4>Pain Profile</h4>
+    <p style="font-size:12px;">Active project load, experiencing cash flow friction RIGHT NOW. The email sequence triggered a response because the pain is active.</p>
+    <h4>Entry Angle</h4>
+    <p style="font-size:12px;">"مرحباً، شفنا إنك تواصلت معنا — عندنا حل خاص للمكاتب الهندسية اللي تنتظر مستحقاتها. نتحدث؟"</p>
+    <h4>Channel</h4>
+    <p style="font-size:12px;"><span class="tag t-green">WhatsApp First</span> → <span class="tag t-blue">Call to Close</span></p>
+    <h4>Target Outcome</h4>
+    <p style="font-size:12px;">Meeting booked within 5 days. Expect 15-25 meetings from this tier.</p>
+  </div>
+  <div class="card">
+    <div class="card-title" style="color:#fbbf24">👁️ TIER 2 — WARM (267 contacts)</div>
+    <h4>Who they are</h4>
+    <p style="font-size:12px;">Opened the email (some multiple times) but didn't reply. The message was relevant enough to open but not compelling enough to respond. 243 have WhatsApp numbers available.</p>
+    <h4>Pain Profile</h4>
+    <p style="font-size:12px;">Passive pain — they experience the problem but haven't hit a crisis point. Need a sharper trigger.</p>
+    <h4>Entry Angle</h4>
+    <p style="font-size:12px;">"مكتبك الهندسي — ما نسبة المستحقات اللي تتأخر عليك أكثر من 90 يوم؟" — a question, not a pitch.</p>
+    <h4>Channel</h4>
+    <p style="font-size:12px;"><span class="tag t-orange">WhatsApp</span> + <span class="tag t-purple">Email Sequence v2</span> (different angle)</p>
+    <h4>Target Outcome</h4>
+    <p style="font-size:12px;">10-15% conversion to conversation. Expect 25-40 meetings.</p>
+  </div>
+  <div class="card">
+    <div class="card-title" style="color:#94a3b8">❄️ TIER 3 — STALE (603 contacts)</div>
+    <h4>Who they are</h4>
+    <p style="font-size:12px;">Completed full 4-email sequence with zero response. Either the message didn't resonate OR their pain isn't active yet OR they deleted it as spam.</p>
+    <h4>Pain Profile</h4>
+    <p style="font-size:12px;">Unknown — needs requalification. Don't assume they're dead.</p>
+    <h4>Entry Angle</h4>
+    <p style="font-size:12px;">Completely different message type: value content ("كيف مكاتب هندسية في الرياض تحصلت على مستحقاتها أسرع بـ 40%") not sales pitch.</p>
+    <h4>Channel</h4>
+    <p style="font-size:12px;"><span class="tag t-orange">WhatsApp Broadcast</span> (those with numbers) + <span class="tag t-purple">New Email Sequence</span></p>
+    <h4>Target Outcome</h4>
+    <p style="font-size:12px;">3-5% conversion. Expect 18-30 meetings over 30 days.</p>
+  </div>
+  <div class="card">
+    <div class="card-title" style="color:#f87171">💀 TIER 4 — DEAD DATA (67 contacts)</div>
+    <h4>Who they are</h4>
+    <p style="font-size:12px;">Bounced, invalid MX, spam blocked. No email communication possible.</p>
+    <h4>Action</h4>
+    <p style="font-size:12px;">If WhatsApp number available → WhatsApp only. Otherwise, manual LinkedIn lookup for updated email, or archive permanently.</p>
+    <h4>Channel</h4>
+    <p style="font-size:12px;"><span class="tag t-orange">WhatsApp Only</span> → Else <span class="tag t-gray">Archive</span></p>
+    <h4>Expected Recovery</h4>
+    <p style="font-size:12px;">~20-30% recoverable if WhatsApp available. Rest → archive.</p>
+  </div>
+</div>
+
+<h3>Company Size Sub-Segmentation (apply within each tier)</h3>
+<table>
+  <thead><tr><th>Size</th><th>Indicator</th><th>Pain Focus</th><th>Product Angle</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Solo Engineer (1-2)</strong><br><span class="tag t-gray">73% of list</span></td><td>Personal email, no org name</td><td>Personal cash flow, late payments on 1-2 clients</td><td>"استلم مستحقاتك بدون انتظار المقاول"</td></tr>
+    <tr><td><strong>Small Office (3-10)</strong><br><span class="tag t-blue">~20% of list</span></td><td>Company email, org name present</td><td>Payroll during project delays, subcontractor payments</td><td>"ادفع مقاوليك الفرعيين في الوقت واسترد من العميل لاحقاً"</td></tr>
+    <tr><td><strong>Mid-Size (10-50)</strong><br><span class="tag t-purple">~5-7% of list</span></td><td>Company domain, multiple contacts</td><td>Working capital, multiple project management, LOC/guarantees</td><td>"خط ائتمان مرن لإدارة مشاريع متعددة"</td></tr>
+    <tr><td><strong>Established (50+)</strong><br><span class="tag t-orange">~1-2% of list</span></td><td>Known firm, multiple employees</td><td>International procurement, project guarantees, trade finance</td><td>Full MUHIDE product suite</td></tr>
+  </tbody>
+</table>
+
+<!-- ═══════════════════════════════════════════════ -->
+<h2 id="channel">⚙️ 4. CHANNEL STRATEGY — MULTI-CHANNEL EXECUTION RULES</h2>
+
+<div class="verdict v-orange">
+  <div class="label">Core Channel Doctrine</div>
+  <strong>Email = Discovery. WhatsApp = Conversation. Call = Close.</strong> Each channel serves one job. The failure of the current system is using email for all three jobs. Email can achieve discovery (36.5% open rate proves this). Email cannot achieve conversation or close. Those require direct channels.
+</div>
+
+<h3>Channel Rules — When to Use What</h3>
+<table>
+  <thead><tr><th>Channel</th><th>Use When</th><th>Do NOT Use When</th><th>Expected Response Rate</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>📧 Email</strong></td>
+      <td>First contact (cold), sending documents/links, professional follow-up after meeting</td>
+      <td>After 4 emails with no reply (diminishing returns), for urgent conversion actions</td>
+      <td>Open: 30-40% | Reply: 1-3%</td>
+    </tr>
+    <tr>
+      <td><strong>💬 WhatsApp</strong></td>
+      <td>After email open signal, for interested contacts, re-engagement of stale, quick questions</td>
+      <td>Before any email touch (too forward), for sending long documents, late at night</td>
+      <td>Read: 85-95% | Reply: 15-25%</td>
+    </tr>
+    <tr>
+      <td><strong>📞 Call</strong></td>
+      <td>After WhatsApp engagement, for direct replies, to confirm meetings, to close</td>
+      <td>Cold calling without prior context, as first channel ever</td>
+      <td>Answer: 30-50% | Conversion: 20-35%</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>Channel Switch Triggers (Automation Rules)</h3>
+
+<div class="code-block">
+TRIGGER RULES FOR CHANNEL INTELLIGENCE LAYER
+═══════════════════════════════════════════════════════════
+
+IF  Email_Open_Count >= 2  AND  Email_Replied = False  AND  WhatsApp != null
+THEN  Action = "Send WhatsApp"  |  Priority = "High"  |  SLA = 24h
+
+IF  Apollo_Stage = "Interested" OR "Replied"  AND  WhatsApp != null
+THEN  Action = "Send WhatsApp"  |  Priority = "Critical"  |  SLA = 4h
+
+IF  WhatsApp_Sent = True  AND  WhatsApp_Reply = True
+THEN  Action = "Book Call"  |  Priority = "Critical"  |  SLA = Same Day
+
+IF  Call_Made = True  AND  Call_Outcome = "Interested"
+THEN  Action = "Send Meeting Link"  |  Priority = "Critical"  |  SLA = 1h
+
+IF  Sequence_Status = "Finished"  AND  Follow_up_Stage = "Email Sent — Waiting"
+THEN  Action = "Add to Re-engagement Sequence"  |  Priority = "Medium"  |  SLA = 7 days
+
+IF  WhatsApp != null  AND  Email_Bounced = True
+THEN  Action = "WhatsApp Only"  |  Priority = "Medium"  |  SLA = 48h
+</div>
+
+<h3>Sequence Order — The New Standard</h3>
+<table>
+  <thead><tr><th>Day</th><th>Channel</th><th>Action</th><th>Condition</th></tr></thead>
+  <tbody>
+    <tr><td>Day 1</td><td><span class="tag t-blue">Email</span></td><td>Intro email — pain-focused subject</td><td>Always</td></tr>
+    <tr><td>Day 3</td><td><span class="tag t-blue">Email</span></td><td>Follow-up — social proof (case study)</td><td>If not replied</td></tr>
+    <tr><td>Day 7</td><td><span class="tag t-orange">WhatsApp</span></td><td>Short personal WA if opened email 1+ times</td><td>If Email_Open_Count ≥ 1 AND has WA</td></tr>
+    <tr><td>Day 7</td><td><span class="tag t-blue">Email</span></td><td>Email #3 — objection handling / FAQ</td><td>If no WA available</td></tr>
+    <tr><td>Day 14</td><td><span class="tag t-green">Call</span></td><td>5-min qualification call</td><td>If WA reply OR multiple opens</td></tr>
+    <tr><td>Day 14</td><td><span class="tag t-blue">Email</span></td><td>Last email — "لا مشكلة إن مش مهتم"</td><td>If no engagement at all</td></tr>
+    <tr><td>Day 21</td><td><span class="tag t-orange">WhatsApp</span></td><td>Value content (not pitch)</td><td>If stale but has WA</td></tr>
+    <tr><td>Day 30</td><td><span class="tag t-orange">WhatsApp</span></td><td>Referral request or check-in</td><td>Last touch before archive</td></tr>
+  </tbody>
+</table>
+
+<!-- ═══════════════════════════════════════════════ -->
+<h2 id="conversion">🔄 5. CONVERSION ENGINE — FROM SIGNAL TO CLOSED DEAL</h2>
+
+<h3>Track A: Direct Replies (7 contacts) — Close This Week</h3>
+
+<div class="step">
+  <div class="step-num">1</div>
+  <div class="step-body">
+    <div class="step-title">Read the reply. Classify in 3 categories.</div>
+    <div class="step-desc">Positive (مهتم/نعم/كيف يعمل) → go to step 2. Question (كم التكلفة/كيف تعمل) → answer directly, then book. Negative/polite (شكراً، مو بحاجة) → mark DNC, ask for referral.</div>
+  </div>
+</div>
+<div class="step">
+  <div class="step-num">2</div>
+  <div class="step-body">
+    <div class="step-title">Reply within 2 hours — personally, not template.</div>
+    <div class="step-desc">One sentence of acknowledgment. One sentence of next step. Include a booking link (Calendly / Google Meet). Example: "شكرًا لتواصلك — نقدر نمشي عليك 20 دقيقة هذا الأسبوع ونشرح لك آلية الخدمة. اختار وقت مناسب: [رابط]"</div>
+  </div>
+</div>
+<div class="step">
+  <div class="step-num">3</div>
+  <div class="step-body">
+    <div class="step-title">If no response to meeting link within 48h → WhatsApp.</div>
+    <div class="step-desc">Don't wait. One WhatsApp message: "مرحباً [اسم]، أرسلت لك رابط موعد على الإيميل — هل تفضل نحدد وقت مباشرة هنا؟"</div>
+  </div>
+</div>
+<div class="step">
+  <div class="step-num">4</div>
+  <div class="step-body">
+    <div class="step-title">Meeting Script (20 minutes max)</div>
+    <div class="step-desc">Min 1-5: Discovery — "كيف تتعامل حالياً مع تأخر الدفعات؟" Min 6-10: Show the solution specific to their answer. Min 11-15: Address price/process concern. Min 16-20: Clear next step — "نبدأ بمعاملة واحدة تجريبية؟"</div>
+  </div>
+</div>
+
+<h3>Track B: Interested Contacts (52) — Convert This Week</h3>
+
+<div class="msg-box">
+  <div class="msg-label">WhatsApp Message — Interested Contact (Arabic, Within 4 Hours)</div>
+  <div class="msg-text arabic">
+    مرحباً [اسم]،<br><br>
+    أنا [اسمك] من MUHIDE — شفت إنك تفاعلت مع رسالتنا للمكاتب الهندسية.<br><br>
+    بإيجاز: نساعد المكاتب الهندسية في المملكة على تحصيل مستحقاتها أسرع من المقاولين والجهات الحكومية — بدون انتظار.<br><br>
+    هل لديك 15 دقيقة هذا الأسبوع للتحدث عن كيف نقدر نساعد مكتبك؟
+  </div>
+  <div class="msg-context">Send between 9-11 AM or 2-4 PM KSA. Do NOT send after 8 PM. Keep it short — no attachments, no PDFs, no long intros.</div>
+</div>
+
+<h3>Track C: Email Openers (267) — Convert Next 2 Weeks</h3>
+
+<table>
+  <thead><tr><th>Signal</th><th>Action</th><th>Message Angle</th><th>SLA</th></tr></thead>
+  <tbody>
+    <tr><td>Opened 3+ times, has WA</td><td>WhatsApp + Call</td><td>"شفنا اهتمامك — نتحدث؟"</td><td>Same day</td></tr>
+    <tr><td>Opened 2 times, has WA</td><td>WhatsApp only</td><td>Question: "ما أكثر تحدي مالي في مشاريعك؟"</td><td>24 hours</td></tr>
+    <tr><td>Opened once, has WA</td><td>Add to WA broadcast</td><td>Value content, not sales pitch</td><td>7 days</td></tr>
+    <tr><td>Opened, no WA</td><td>Email sequence #2</td><td>Different angle — specific case study</td><td>3 days</td></tr>
+  </tbody>
+</table>
+
+<h3>Track D: Stale 603 — The Re-Engagement Campaign</h3>
+
+<div class="verdict v-yellow">
+  <div class="label">⚠️ Critical Decision</div>
+  Do NOT send the same or similar email again. The current sequence failed because the message didn't match the pain. The re-engagement must feel different — not a sales pitch, but a value delivery. The goal is to get a response to a question, not a response to a pitch.
+</div>
+
+<div class="msg-box">
+  <div class="msg-label">Re-engagement Email — Subject Line Options (A/B Test)</div>
+  <div class="msg-text">
+    Option A: <strong>"كيف مكتب هندسي في الرياض حصّل 2.3 مليون ريال متأخرة في 30 يوم"</strong><br>
+    Option B: <strong>"سؤال سريع — كم % من مستحقاتك تأخرت أكثر من 90 يوم؟"</strong><br>
+    Option C: <strong>"تحديث: قانون جديد يلزم الجهات الحكومية بالدفع خلال 60 يوم"</strong>
+  </div>
+  <div class="msg-context">Subject C works if there's a regulatory angle. Subject B generates responses (even negative ones = data). Subject A is pure social proof.</div>
+</div>
+
+<div class="msg-box">
+  <div class="msg-label">WhatsApp Re-engagement (for the 243 with WA) — SHORT, DIRECT</div>
+  <div class="msg-text arabic">
+    [اسم] — من فضلك سؤال سريع.<br>
+    هل مكتبك الهندسي يواجه تأخيراً في استلام المستحقات من المقاولين أو الجهات الحكومية؟<br><br>
+    نعم / لا
+  </div>
+  <div class="msg-context">A yes/no question has 3x higher response rate than an open-ended question. Every "Yes" is a qualified lead. Every "No" is data.</div>
+</div>
+
+<h3>Conversion Timeline Expectations</h3>
+<table>
+  <thead><tr><th>Track</th><th>Contacts</th><th>Expected Meetings</th><th>Expected Deals</th><th>Timeline</th></tr></thead>
+  <tbody>
+    <tr><td>A: Direct Replies</td><td>7</td><td><strong>4-6</strong></td><td>2-4</td><td>This week</td></tr>
+    <tr><td>B: Interested (Apollo)</td><td>52</td><td><strong>8-15</strong></td><td>4-8</td><td>Week 1-2</td></tr>
+    <tr><td>C: Email Openers (WA)</td><td>~150</td><td><strong>15-25</strong></td><td>5-10</td><td>Week 2-3</td></tr>
+    <tr><td>D: Stale (WA)</td><td>243</td><td><strong>10-20</strong></td><td>3-8</td><td>Week 3-4</td></tr>
+    <tr><td colspan="2"><strong>Total Expected</strong></td><td><strong>37-66 meetings</strong></td><td><strong>14-30 deals</strong></td><td>30 days</td></tr>
+  </tbody>
+</table>
+
+<!-- ═══════════════════════════════════════════════ -->
+<h2 id="system">🤖 6. AI SALES OS UPGRADES — SYSTEM ARCHITECTURE CHANGES</h2>
+
+<h3>New Layer Required: Channel Intelligence Engine</h3>
+<p>The current system (Score → Task → Sequence → Track) is email-centric. It needs a Channel Router layer that determines, per contact, the optimal next action and channel.</p>
+
+<div class="code-block">
+NEW SCRIPT: scripts/automation/channel_router.py
+════════════════════════════════════════════════
+
+PURPOSE: For each Action Ready contact, determine:
+  1. Optimal channel (Email / WhatsApp / Call)
+  2. Priority of that contact within the channel
+  3. Specific message type to use
+
+INPUT FIELDS (read from Notion Contacts DB):
+  - Email_Open_Count
+  - WhatsApp (phone field — non-null = WA available)
+  - Email_Replied
+  - Follow_up_Stage
+  - Apollo_Stage (mapped from Apollo Contact ID)
+  - Last_Activity_Date
+  - Email_Bounced
+
+OUTPUT FIELDS (write to Notion):
+  - Channel_Priority: select [WhatsApp, Email, Call, None]
+  - Channel_Action: select [Send WA, Send Email, Make Call, Book Meeting, Archive]
+  - WA_Message_Type: select [Interested-Followup, Opener-Probe, Stale-Value, Bounced-Recovery]
+  - Outreach_Ready: checkbox (replaces current Action Ready for this segment)
+
+ROUTING LOGIC:
+  if Apollo_Stage in ['Interested','Replied'] and WhatsApp:
+      → Channel_Priority = WhatsApp, Action = Send WA, Type = Interested-Followup
+
+  if Email_Open_Count >= 2 and WhatsApp and not Email_Replied:
+      → Channel_Priority = WhatsApp, Action = Send WA, Type = Opener-Probe
+
+  if Sequence_Status == 'Finished' and WhatsApp:
+      → Channel_Priority = WhatsApp, Action = Send WA, Type = Stale-Value
+
+  if Email_Bounced and WhatsApp:
+      → Channel_Priority = WhatsApp, Action = Send WA, Type = Bounced-Recovery
+
+  if all([not WhatsApp, Sequence_Status == 'Finished', not Email_Replied]):
+      → Channel_Priority = Email, Action = Send Email (Re-engagement sequence)
+</div>
+
+<h3>New Notion Fields Required</h3>
+<table>
+  <thead><tr><th>Field Name</th><th>Type</th><th>Values</th><th>Purpose</th></tr></thead>
+  <tbody>
+    <tr><td>Channel Priority</td><td>select</td><td>WhatsApp / Email / Call / None</td><td>channel_router.py output — drives daily task creation</td></tr>
+    <tr><td>WA Message Type</td><td>select</td><td>Interested-Followup / Opener-Probe / Stale-Value / Bounced-Recovery</td><td>Tells the operator exactly which script to use</td></tr>
+    <tr><td>WhatsApp Sent</td><td>checkbox</td><td>True/False</td><td>Prevents duplicate WA sends</td></tr>
+    <tr><td>WhatsApp Replied</td><td>checkbox</td><td>True/False</td><td>Triggers call task creation</td></tr>
+    <tr><td>WA Sent Date</td><td>date</td><td>ISO date</td><td>SLA tracking for WA follow-up</td></tr>
+    <tr><td>Meeting Booked Via</td><td>select</td><td>Email / WhatsApp / Call / Inbound</td><td>Attribution for channel performance analysis</td></tr>
+    <tr><td>Re-engagement Sent</td><td>checkbox</td><td>True/False</td><td>Prevents stale contacts from being re-engaged twice</td></tr>
+  </tbody>
+</table>
+
+<h3>Task Logic Improvements</h3>
+<table>
+  <thead><tr><th>Current Behavior</th><th>New Behavior</th><th>Impact</th></tr></thead>
+  <tbody>
+    <tr><td>All tasks = "Urgent Call" or "Follow-up"</td><td>Task Type = Channel_Action (Send WA / Make Call / Send Email)</td><td>Operator knows exactly what to do without thinking</td></tr>
+    <tr><td>Task description = generic CPS context</td><td>Task description = pre-written message text (copy-paste ready)</td><td>Execution time per task: 3 min → 30 sec</td></tr>
+    <tr><td>No WA-specific tasks</td><td>Separate "WhatsApp Outreach" task type with message type and WA number in title</td><td>Enables WhatsApp batching (30 WA messages in one session)</td></tr>
+    <tr><td>No deduplication on re-engagement</td><td>Re-engagement tasks gated by Re_engagement_Sent = False</td><td>Prevents double-contacting stale contacts</td></tr>
+  </tbody>
+</table>
+
+<h3>Lead Scoring — Engineering Offices Custom Formula</h3>
+
+<div class="verdict v-yellow">
+  <div class="label">Current Issue</div>
+  The main AI Sales OS scoring formula (Size 35% + Seniority 30% + Industry 15% + Intent 10% + Engagement 10%) is calibrated for corporate B2B. For engineering offices: 75% have no company size data, 73% have no org name. The formula defaults to minimum scores across the board, making most contacts appear low-priority.
+</div>
+
+<div class="code-block">
+ENGINEERING OFFICES CUSTOM SCORE
+(Override main formula for this segment)
+════════════════════════════════════════════════
+
+score = 0
+
+# Channel availability (25%)
+if WhatsApp: score += 25
+
+# Engagement signal (40%)
+if Apollo_Stage == 'Interested': score += 40
+elif Apollo_Stage == 'Replied': score += 35
+elif Email_Open_Count >= 3: score += 30
+elif Email_Open_Count == 2: score += 20
+elif Email_Open_Count == 1: score += 10
+
+# Contact quality (20%)
+if has_company_email: score += 15
+elif has_personal_email_and_name: score += 10
+
+# Email deliverability (15%)
+if not Email_Bounced and Sequence_Status != 'Bounced': score += 15
+
+TIER: score >= 60 → HOT (WA + Call) | 30-59 → WARM (WA or Email) | < 30 → COLD (bulk)
+</div>
+
+<!-- ═══════════════════════════════════════════════ -->
+<h2 id="execution">🚀 7. 14-DAY EXECUTION PLAN</h2>
+
+<div class="day-block">
+  <div class="day-header">
+    <div class="day-num">Day 1-2</div>
+    <div class="day-title">Handle Immediate Pipeline — The 7 Direct Replies</div>
+    <div class="day-focus">Owner: Ragheed (manual)</div>
+  </div>
+  <div class="day-body">
+    <div class="day-item">Read all 7 replies. Classify as: Positive / Question / Negative.</div>
+    <div class="day-item">Reply to all Positive/Question replies within 2 hours with meeting booking link.</div>
+    <div class="day-item">For any no-response to booking link after 24h → WhatsApp follow-up.</div>
+    <div class="day-item">Mark DNC for any clear negatives. Ask for referral: "هل تعرف أحد يواجه نفس التحدي؟"</div>
+    <div class="day-item">Target: 4-6 meetings booked from this cohort by end of Day 2.</div>
+  </div>
+</div>
+
+<div class="day-block">
+  <div class="day-header">
+    <div class="day-num">Day 2-3</div>
+    <div class="day-title">WhatsApp Campaign — 52 Interested Contacts</div>
+    <div class="day-focus">Owner: Ragheed + Ibrahim</div>
+  </div>
+  <div class="day-body">
+    <div class="day-item">Export WhatsApp-enabled interested contacts from Notion (filter: Positive Signal = True AND Mobile != null).</div>
+    <div class="day-item">Send personalized WhatsApp (the template above) to all 52. Do NOT use broadcast — send individually from real number.</div>
+    <div class="day-item">Send between 9-11 AM KSA only. 25-30 messages per day max.</div>
+    <div class="day-item">For contacts without WA: send personalized email reply (not new sequence).</div>
+    <div class="day-item">Log every response in Notion: WhatsApp_Replied = True → auto-creates Call task.</div>
+  </div>
+</div>
+
+<div class="day-block">
+  <div class="day-header">
+    <div class="day-num">Day 3-5</div>
+    <div class="day-title">System: Deploy Channel Intelligence Fields in Notion</div>
+    <div class="day-focus">Owner: Technical</div>
+  </div>
+  <div class="day-body">
+    <div class="day-item">Add 7 new fields to Notion engineering offices DB: Channel Priority, WA Message Type, WhatsApp Sent, WhatsApp Replied, WA Sent Date, Meeting Booked Via, Re-engagement Sent.</div>
+    <div class="day-item">Write channel_router.py script (logic defined above). Run in dry-run first.</div>
+    <div class="day-item">Update auto_tasks.py to use Channel_Action field for task type in this segment.</div>
+    <div class="day-item">Add views in Notion: "📱 WA Queue" (Channel Priority = WhatsApp, WA Sent = False) + "📞 Call Queue" (WA Replied = True, Meeting Booked = False).</div>
+  </div>
+</div>
+
+<div class="day-block">
+  <div class="day-header">
+    <div class="day-num">Day 5-7</div>
+    <div class="day-title">Calls — Convert WA Responses to Meetings</div>
+    <div class="day-focus">Owner: Ragheed + Ibrahim</div>
+  </div>
+  <div class="day-body">
+    <div class="day-item">Call all WA replies from the Interested campaign. Target: same-day or next-day callback.</div>
+    <div class="day-item">Script: Intro (30s) → "Tell me about your payment challenges" (5 min listen) → Solution specific to what they said (5 min) → Book meeting or next step.</div>
+    <div class="day-item">Log outcome in Notion: Call Outcome field → triggers appropriate next action.</div>
+    <div class="day-item">Send meeting link to all "Interested" call outcomes within 1 hour of call.</div>
+  </div>
+</div>
+
+<div class="day-block">
+  <div class="day-header">
+    <div class="day-num">Day 7-9</div>
+    <div class="day-title">WhatsApp Campaign — High-Intent Openers (opened 2+ times)</div>
+    <div class="day-focus">Owner: Ibrahim</div>
+  </div>
+  <div class="day-body">
+    <div class="day-item">Filter Notion: Email_Open_Count >= 2 AND Follow-up Stage = "Opened — No Reply" AND Mobile != null. Expected: ~80-100 contacts.</div>
+    <div class="day-item">Use the "Opener-Probe" WA message: question-based, not pitch-based.</div>
+    <div class="day-item">25 per day max. Run channel_router.py to pre-populate the queue.</div>
+    <div class="day-item">Replies → log in Notion → auto-creates task for call or email follow-up.</div>
+  </div>
+</div>
+
+<div class="day-block">
+  <div class="day-header">
+    <div class="day-num">Day 9-11</div>
+    <div class="day-title">New Email Sequence — Re-engagement for 603 Stale (No WA)</div>
+    <div class="day-focus">Owner: Technical + Ragheed</div>
+  </div>
+  <div class="day-body">
+    <div class="day-item">Create new Apollo sequence: 2 emails only (not 4). Different angle: case study + yes/no question. Subject line A/B tested.</div>
+    <div class="day-item">Add to Apollo sequence: contacts with Sequence_Status = Finished AND Re-engagement_Sent = False AND Mobile = null.</div>
+    <div class="day-item">Set Re-engagement_Sent = True after enrollment.</div>
+    <div class="day-item">Do NOT re-enroll contacts who have WhatsApp — they get the WA broadcast instead.</div>
+  </div>
+</div>
+
+<div class="day-block">
+  <div class="day-header">
+    <div class="day-num">Day 11-13</div>
+    <div class="day-title">WhatsApp Broadcast — 243 Stale with WA Numbers</div>
+    <div class="day-focus">Owner: Ibrahim</div>
+  </div>
+  <div class="day-body">
+    <div class="day-item">Use the yes/no question WA message for Stale contacts ("مكتبك الهندسي يواجه تأخيراً في المستحقات؟ نعم / لا").</div>
+    <div class="day-item">30 per day max. Track responses manually in Notion until WA automation is live.</div>
+    <div class="day-item">Every "Yes" → create manual task: Call within 24h. Every "No" → log, ask referral question.</div>
+    <div class="day-item">Update Notion: Re-engagement_Sent = True for all contacted.</div>
+  </div>
+</div>
+
+<div class="day-block">
+  <div class="day-header">
+    <div class="day-num">Day 13-14</div>
+    <div class="day-title">Measure, Optimize, Decide Phase 2</div>
+    <div class="day-focus">Owner: Ragheed (review)</div>
+  </div>
+  <div class="day-body">
+    <div class="day-item">Count meetings booked. Target minimum: 20 meetings in 14 days.</div>
+    <div class="day-item">Measure WA response rate vs email response rate. Expect WA >> email.</div>
+    <div class="day-item">Identify top 3 objections raised in calls/WA. Rewrite messaging to address them.</div>
+    <div class="day-item">Decide: which city/segment has the highest conversion? Double down there for Month 2.</div>
+    <div class="day-item">Re-run channel_router.py. Update scores based on WA engagement data.</div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════ -->
+<h2 id="metrics">📈 8. SUCCESS METRICS — HOW TO KNOW IF IT'S WORKING</h2>
+
+<h3>14-Day Targets</h3>
+<div class="grid3">
+  <div class="card"><div class="card-title">Meetings Booked</div><div class="card-num cn-green">20+</div><div class="card-sub">minimum to declare success in 14 days</div></div>
+  <div class="card"><div class="card-title">WA Response Rate</div><div class="card-num cn-orange">15%+</div><div class="card-sub">on first WA send to interested tier</div></div>
+  <div class="card"><div class="card-title">Deals in Pipeline</div><div class="card-num cn-blue">5+</div><div class="card-sub">post-meeting, opportunity created</div></div>
+</div>
+
+<h3>KPI Dashboard — Weekly Check</h3>
+<table>
+  <thead><tr><th>KPI</th><th>Current</th><th>Week 2 Target</th><th>Month 1 Target</th><th>Fail Signal</th></tr></thead>
+  <tbody>
+    <tr><td>Email→Meeting conversion</td><td>~0.1%</td><td>—</td><td>—</td><td>Abandon email-only for this segment permanently</td></tr>
+    <tr><td>WA→Response rate</td><td>0% (not started)</td><td>15%+</td><td>20%+</td><td>&lt;5% = message problem, rewrite</td></tr>
+    <tr><td>WA→Meeting rate</td><td>0%</td><td>5%+</td><td>8%+</td><td>&lt;2% = channel mismatch, pivot to call-first</td></tr>
+    <tr><td>Interested→Meeting rate</td><td>&lt;1%</td><td>25%+</td><td>35%+</td><td>&lt;10% = follow-up speed problem (measure response time)</td></tr>
+    <tr><td>Meeting→Opportunity rate</td><td>Unknown</td><td>Establish baseline</td><td>30%+</td><td>&lt;15% = product-market fit issue</td></tr>
+    <tr><td>Meetings booked total</td><td>0</td><td>10+</td><td>30+</td><td>&lt;5 in 14 days = strategy failure, escalate</td></tr>
+  </tbody>
+</table>
+
+<h3>Early Success Signals (Days 1-5)</h3>
+<div class="verdict v-green">
+  <div class="label">Green Light Indicators</div>
+  • WhatsApp read receipts > 85% on interested cohort<br>
+  • 3+ meetings booked in first 5 days<br>
+  • WA reply rate > 10% on first send<br>
+  • Any reply to re-engagement email (even a "no") — means the list is alive
+</div>
+
+<h3>Failure Indicators — Pivot Immediately</h3>
+<div class="verdict v-red">
+  <div class="label">Red Flags — Stop and Reassess</div>
+  • WA response rate &lt; 5% after 50 sends → message problem, rewrite the opening line<br>
+  • Zero meetings from 7 direct replies → response quality problem, review the actual replies<br>
+  • Meeting-to-opportunity rate &lt; 10% → product-market fit issue OR wrong segment targeting<br>
+  • 10+ consecutive WA blocks/spam reports → sending too many per day, reduce volume, increase personalization
+</div>
+
+<hr class="separator">
+
+<div class="verdict v-orange">
+  <div class="label">Final Assessment</div>
+  The data infrastructure you have is genuinely valuable. 36.5% email open rate, 97.3% Apollo match rate, 714 fully enriched profiles — this is a strong foundation. The problem is not the system. The problem is that you've been running a corporate B2B motion on a market of individual professionals who communicate via WhatsApp and buy based on peer trust.
+  <br><br>
+  The fix is not technical. The fix is: <strong>switch your primary engagement channel from Email to WhatsApp, reframe your message from "B2B trade product" to "get paid faster on your projects," and add a human follow-up step in the 4-hour window after any positive signal.</strong>
+  <br><br>
+  Do those three things in the next 48 hours, and the 59 interested contacts alone can produce 15-20 meetings. The 603 stale contacts are a secondary wave — treat them as a re-engagement campaign, not a lost cause.
+</div>
+
+<div style="text-align:center; padding:30px; color:#334155; font-size:12px;">
+  MUHIDE AI Sales OS — Engineering Offices GTM Strategy | April 2026 | Confidential
+</div>
+
+</div>
+</body>
+</html>

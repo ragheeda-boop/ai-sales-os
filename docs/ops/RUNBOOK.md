@@ -2,28 +2,31 @@
 
 **ماذا تفعل ومتى. بدون تنظير.**
 
-الإصدار: v2.0 — Operator-First (**Bootstrap Mode v0.1**)
-آخر تحديث: 2026-04-10
+الإصدار: v8.3 — Activation-First + Pipeline Orchestration + Channel Router
+آخر تحديث: 2026-04-18
 
 ---
 
-## ⚠️ Bootstrap Mode — الواقع الحالي
+## ✅ Activation-First Mode (v8.0)
 
-النظام الخلفي (auto_tasks, opportunity_manager, meeting_tracker) **مبني لكن لم يُشغَّل فعليًا**. لا توجد Tasks حقيقية ولا Opportunities حقيقية في قواعد البيانات.
+النظام الخلفي (auto_tasks, auto_sequence, opportunity_manager, meeting_tracker) **مبني ومُفعَّل**. المهام تُنشأ تلقائيًا حسب CPS Priority Tier. جهات الاتصال تُسجّل في Apollo Sequences.
 
-**الحقيقة الوحيدة اليوم:** 📥 Lead Inbox الذي تملؤه يدويًا.
+**ما يعمل تلقائيًا (7:00 AM KSA يوميًا):**
+- Apollo Sync → Enrichment → Scoring → CPS Decision Layer → Tasks → Sequences
+- المهام P1 = Urgent Call (24h SLA)، P2 = Follow-up (48h SLA)، P3 = لا مهام
 
-هذا Runbook يصف التشغيل في Bootstrap Mode. عند اكتمال معايير الترقية (انظر أسفل)، ستعود إلى Runbook v1.0.
+**📥 Lead Inbox** لا يزال يعمل للإدخال اليدوي بالتوازي مع الأتمتة.
 
 ---
 
 ## 📅 Daily Runbook (Bootstrap — 8 ساعات)
 
 ### ما يعمل تلقائيًا في الخلفية
-- **7:00 AM KSA** — GitHub Actions يبدأ (Apollo sync فقط — لا تعتمد على مخرجاته بعد)
-- Backend يحدّث Contacts/Companies DB، لكن **أنت لا تستخدم هذه البيانات في Bootstrap Mode**
+- **7:00 AM KSA** — GitHub Actions يبدأ (Full Pipeline: Sync → Score → CPS → Tasks → Sequences)
+- Backend يحدّث Contacts/Companies DB ويُنشئ Tasks ويُسجّل Sequences تلقائيًا
+- **Ingestion Gate** في وضع audit (يُسجّل ولا يمنع)
 
-النتيجة: عندما تفتح Notion، كل ما يهم هو **Lead Inbox** الذي تملؤه أنت.
+النتيجة: عندما تفتح Notion، ستجد مهام حقيقية في **⭐ اليوم** + Lead Inbox.
 
 ### جدولك اليومي (Bootstrap)
 

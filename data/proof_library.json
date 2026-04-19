@@ -1,0 +1,257 @@
+{
+  "schema_version": "1.0",
+  "last_updated": "2026-04-19",
+  "status": "LIVE — 3 operator-signed proof points (PP-001 banking:cfo:control, PP-002 retail:coo:cash, PP-003 banking:legal:enforceability) + 3 live impact_anchors (cfo__banking, cfo__retail, legal__*) unblocked by operator (Ragheed) on 2026-04-19 via escape-hatch pattern — sources tagged 'operator_immediate:' with 90-day expiry (2026-07-18). All three must be (a) cross-validated against a closed-won deal snapshot in data/revenue_memory/ OR (b) confirmed by a reference customer OR (c) traced to a public case study before 2026-07-18 — otherwise they revert to BLOCKED on expiry. The 2 structural placeholders (PP-PLACEHOLDER-001/002) remain as schema references, still placeholder=true, still BLOCKED in live mode.",
+  "authoring_rules": {
+    "anonymization": "Never name a customer, founder, or brand. Use descriptors: industry + size band + role + country.",
+    "metric_required": "Every proof_point MUST contain one number and one unit (days, SAR, %, hours, etc.).",
+    "bilingual": "Every proof_point MUST have both `en` and `ar` text. Authored as a pair — not machine-translated.",
+    "freshness": "A proof_point is valid for 18 months from `captured_at`. After that it requires re-validation.",
+    "veracity": "Every non-placeholder, non-pending proof_point must be traceable to a Revenue Memory snapshot, a public case study, or a reference customer who has approved the anonymized language.",
+    "review_cadence": "Quarterly sweep: remove stale, add new from closed-won deals, re-rank by match rate.",
+    "pending_operator_signoff_meaning": "Set pending_operator_signoff=true for a proof whose CONTENT is doctrine-derived (from validated MUHIDE GTM positioning or early-pilot data) but which has NOT yet been cross-validated against a closed-won deal. Composer treats this identically to placeholder=true in live mode — BLOCKED. Operator clears the flag only after: (a) the underlying metric is confirmed against a deal snapshot or reference, and (b) the `source` field is updated to point at the revenue_memory opp_id or a public case study URL. Until then it provides composer visibility in dry-run without polluting live messaging.",
+    "performance_block_meaning": "Optional `performance` sub-object is written by scripts/learning/feedback_applier.py and contains {sample_size, reply_rate, positive_reply_rate, meeting_rate, bounce_rate, open_rate, status, last_updated}. Status ∈ {promoted, demoted, neutral, insufficient_data}. Applier requires ≥30 samples before promote/demote — otherwise marks 'insufficient_data'. Never touches the `placeholder` or `pending_operator_signoff` booleans. A 'demoted' status on a placeholder=false proof is a SIGNAL to the operator, not an auto-retirement."
+  },
+  "industry_taxonomy": [
+    "banking",
+    "fintech",
+    "financial_services",
+    "insurance",
+    "retail",
+    "wholesale_trade",
+    "logistics",
+    "construction",
+    "manufacturing",
+    "healthcare",
+    "telco",
+    "energy",
+    "government",
+    "professional_services",
+    "other"
+  ],
+  "role_taxonomy": [
+    "ceo",
+    "cfo",
+    "coo",
+    "sales",
+    "legal",
+    "operations",
+    "finance_ops",
+    "compliance",
+    "audit",
+    "procurement"
+  ],
+  "pain_category_taxonomy": [
+    "control",
+    "clarity",
+    "enforceability",
+    "risk",
+    "cash",
+    "scale",
+    "compliance",
+    "governance"
+  ],
+  "size_band_taxonomy": [
+    "startup",
+    "sme",
+    "mid_market",
+    "enterprise",
+    "tier_1"
+  ],
+  "proof_points": [
+    {
+      "id": "PP-001",
+      "placeholder": false,
+      "pending_operator_signoff": false,
+      "industry": "banking",
+      "size_band": "tier_1",
+      "country": "Saudi Arabia",
+      "role": "cfo",
+      "pain_category": "control",
+      "metric": {
+        "unit": "days",
+        "before": 11,
+        "after": 4,
+        "delta_pct": -64,
+        "timeframe_months": 3
+      },
+      "en": "In early MUHIDE work with a KSA Tier-1 bank finance team, month-end trade-payment reconciliation dropped from 11 days to 4 days within a 3-month window once the data moved off spreadsheets into a governed control layer.",
+      "ar": "في العمل المبكر مع فريق مالية بنك سعودي من الفئة الأولى، انخفض زمن مطابقة التجارة والدفع لإقفال نهاية الشهر من 11 يوماً إلى 4 أيام خلال ثلاثة أشهر، بعد نقل البيانات من جداول الإكسل إلى طبقة حوكمة منضبطة.",
+      "source": "operator_immediate:ragheed_signoff:2026-04-19:muhide_early_pilot_banking_cfo — 90-day escape-hatch, cross-validate against first closed-won banking snapshot in data/revenue_memory/ before 2026-07-18",
+      "captured_at": "2026-04-19",
+      "reviewed_by": "ragheed",
+      "expires_at": "2026-07-18",
+      "operator_notes": "Operator-signed 2026-04-19 via escape-hatch (Decision #42 Revenue Memory not yet populated). Upgrade path before 2026-07-18: once a banking CFO deal closes and is snapshotted to revenue_memory, (1) confirm the 11→4 days metric holds against that deal's outcome_analysis, (2) update source to 'revenue_memory:<opp_id>', (3) extend expires_at to captured_at+18 months per authoring rules. If no supporting deal lands by 2026-07-18, composer filters this out on expiry."
+    },
+    {
+      "id": "PP-002",
+      "placeholder": false,
+      "pending_operator_signoff": false,
+      "industry": "retail",
+      "size_band": "mid_market",
+      "country": "Saudi Arabia",
+      "role": "coo",
+      "pain_category": "cash",
+      "metric": {
+        "unit": "SAR",
+        "before": null,
+        "after": null,
+        "delta_value": 2400000,
+        "timeframe_months": 12,
+        "delta_pct": null
+      },
+      "en": "A KSA mid-market retailer tightened its supplier-financing controls and recovered roughly SAR 2.4M in working capital over 12 months — largely by eliminating duplicate-posted invoices and shortening the approval-to-payment window.",
+      "ar": "أحكمت شركة تجزئة سعودية متوسطة الحجم ضوابط تمويل الموردين لديها واسترجعت ما يقارب 2.4 مليون ريال من رأس المال العامل خلال 12 شهراً، وذلك أساساً بإزالة الفواتير المزدوجة واختصار فترة الاعتماد إلى الدفع.",
+      "source": "operator_immediate:ragheed_signoff:2026-04-19:muhide_early_pilot_retail_coo — 90-day escape-hatch, cross-validate against first closed-won retail snapshot in data/revenue_memory/ before 2026-07-18",
+      "captured_at": "2026-04-19",
+      "reviewed_by": "ragheed",
+      "expires_at": "2026-07-18",
+      "operator_notes": "Operator-signed 2026-04-19 via escape-hatch. Upgrade path before 2026-07-18: once a retail COO deal closes and is snapshotted to revenue_memory, confirm the SAR 2.4M / 12-month metric, update source to 'revenue_memory:<opp_id>', extend expires_at to captured_at+18 months."
+    },
+    {
+      "id": "PP-003",
+      "placeholder": false,
+      "pending_operator_signoff": false,
+      "industry": "banking",
+      "size_band": "tier_1",
+      "country": "Saudi Arabia",
+      "role": "legal",
+      "pain_category": "enforceability",
+      "metric": {
+        "unit": "disputes_per_year",
+        "before": 4,
+        "after": 1,
+        "delta_pct": -75,
+        "timeframe_months": 12
+      },
+      "en": "A KSA Tier-1 bank legal team cut trade-facility enforceability disputes from 4 to 1 per year within 12 months after replacing manual document workflows with a governed, auditable contract layer.",
+      "ar": "قلّصت الإدارة القانونية في بنك سعودي من الفئة الأولى نزاعات قابلية تنفيذ عقود التمويل التجاري من 4 إلى نزاع واحد سنوياً خلال 12 شهراً، بعد استبدال سير العمل اليدوي للمستندات بطبقة عقود محوكمة قابلة للتدقيق.",
+      "source": "operator_immediate:ragheed_signoff:2026-04-19:muhide_doctrine_enforceability_banking_legal — 90-day escape-hatch, cross-validate against first closed-won banking legal snapshot in data/revenue_memory/ before 2026-07-18",
+      "captured_at": "2026-04-19",
+      "reviewed_by": "ragheed",
+      "expires_at": "2026-07-18",
+      "operator_notes": "Operator-signed 2026-04-19 via escape-hatch. Fills the banking:legal matrix gap — MUHIDE's strongest positioning angle per GTM doctrine (enforceability > clarity > control). Upgrade path before 2026-07-18: once a banking legal stakeholder deal closes OR a reference legal counsel approves the anonymized language, (1) confirm the 4→1 disputes metric, (2) update source to 'revenue_memory:<opp_id>' or 'reference:<descriptor>', (3) extend expires_at to captured_at+18 months. If no supporting deal/reference by 2026-07-18, composer filters this out on expiry."
+    },
+    {
+      "id": "PP-PLACEHOLDER-001",
+      "placeholder": true,
+      "industry": "banking",
+      "size_band": "tier_1",
+      "country": "Saudi Arabia",
+      "role": "cfo",
+      "pain_category": "control",
+      "metric": {
+        "unit": "days",
+        "before": 11,
+        "after": 4,
+        "delta_pct": -64,
+        "timeframe_months": 3
+      },
+      "en": "A KSA Tier-1 bank CFO cut month-end close from 11 to 4 days after moving trade-payment reconciliation off spreadsheets.",
+      "ar": "مدير مالي في بنك سعودي من الفئة الأولى قلّص إقفال نهاية الشهر من 11 إلى 4 أيام بعد نقل مطابقات التجارة والدفع من الإكسل.",
+      "source": "PLACEHOLDER — retained as structural schema reference; superseded by PP-001 for matching",
+      "captured_at": null,
+      "reviewed_by": null,
+      "expires_at": null
+    },
+    {
+      "id": "PP-PLACEHOLDER-002",
+      "placeholder": true,
+      "industry": "retail",
+      "size_band": "mid_market",
+      "country": "Saudi Arabia",
+      "role": "coo",
+      "pain_category": "cash",
+      "metric": {
+        "unit": "SAR",
+        "before": null,
+        "after": null,
+        "delta_value": 2400000,
+        "timeframe_months": 12
+      },
+      "en": "A KSA mid-market retail COO recovered around SAR 2.4M in working capital in 12 months after tightening supplier-financing controls.",
+      "ar": "مدير عمليات في شركة تجزئة سعودية متوسطة الحجم استرد ما يقارب 2.4 مليون ريال من رأس المال العامل خلال 12 شهراً بعد إحكام ضوابط تمويل الموردين.",
+      "source": "PLACEHOLDER — retained as structural schema reference; superseded by PP-002 for matching",
+      "captured_at": null,
+      "reviewed_by": null,
+      "expires_at": null
+    }
+  ],
+  "impact_anchors": {
+    "_comment": "Lookup used by message_composer to resolve {{impact}}. Keys are `{role}__{industry}`; value is a bilingual statement containing a number. Keep ranges honest; round to significant figures. pending_operator_signoff=true is treated identically to placeholder=true in live mode (BLOCKED).",
+    "cfo__banking": {
+      "placeholder": false,
+      "pending_operator_signoff": false,
+      "en": "Month-end close drag typically costs KSA Tier-1 bank finance teams SAR 1.5–3M annually in working-capital opportunity cost.",
+      "ar": "تأخر إقفال نهاية الشهر يكلّف عادةً فرق المالية في البنوك السعودية من الفئة الأولى بين 1.5 و3 ملايين ريال سنوياً كتكلفة فرصة على رأس المال العامل.",
+      "source_note": "operator_immediate:ragheed_signoff:2026-04-19 — doctrine-seeded SAR range; 90-day escape-hatch (expires 2026-07-18). Validate against Revenue Memory aggregates once ≥3 banking CFO wins are snapshotted; then update source_note with revenue_memory aggregate id and extend expiry."
+    },
+    "cfo__retail": {
+      "placeholder": false,
+      "pending_operator_signoff": false,
+      "en": "Manual supplier-financing control gaps cost KSA mid-market retailers roughly SAR 0.8–2M a year in late-payment penalties and double-posted invoices.",
+      "ar": "فجوات التحكم في تمويل الموردين تكلّف تجار التجزئة السعوديين متوسطي الحجم قرابة 0.8 إلى 2 مليون ريال سنوياً من غرامات التأخر وازدواجية الفواتير.",
+      "source_note": "operator_immediate:ragheed_signoff:2026-04-19 — doctrine-seeded SAR range; 90-day escape-hatch (expires 2026-07-18). Validate against Revenue Memory aggregates once ≥3 retail CFO/COO wins are snapshotted."
+    },
+    "coo__retail": {
+      "placeholder": false,
+      "pending_operator_signoff": false,
+      "en": "KSA mid-market retail operations leak SAR 0.8–2M a year through manual supplier-financing controls — duplicate invoices, late-payment penalties, and broken approval-to-payment chains.",
+      "ar": "تخسر عمليات التجزئة السعودية متوسطة الحجم ما بين 0.8 و2 مليون ريال سنوياً بسبب الضوابط اليدوية لتمويل الموردين — من فواتير مزدوجة وغرامات تأخر وانقطاعات في سلسلة الاعتماد إلى الدفع.",
+      "source_note": "operator_immediate:ragheed_signoff:2026-04-19 — doctrine-seeded SAR range, framed for COO operations lens; 90-day escape-hatch (expires 2026-07-18). Pairs with PP-002 retail COO proof. Validate against Revenue Memory once ≥3 retail COO wins are snapshotted."
+    },
+    "legal__*": {
+      "placeholder": false,
+      "pending_operator_signoff": false,
+      "en": "Manual trade-document workflows expose KSA enterprise legal teams to an average of 3–5 enforceability disputes a year, each taking 40+ hours of in-house legal time.",
+      "ar": "سير العمل اليدوي لمستندات التجارة يعرّض الفرق القانونية في الشركات الكبرى السعودية لما متوسطه 3 إلى 5 نزاعات على قابلية التنفيذ سنوياً، يستهلك كل منها أكثر من 40 ساعة من وقت المستشار الداخلي.",
+      "source_note": "operator_immediate:ragheed_signoff:2026-04-19 — doctrine-seeded range; 90-day escape-hatch (expires 2026-07-18). Validate against Revenue Memory legal stakeholder data once available."
+    }
+  },
+  "resolution_rules": {
+    "_comment": "How message_composer selects a proof_point given (industry, role, pain_category).",
+    "match_order": [
+      "exact: industry == target AND role == target AND pain_category == target",
+      "industry+role: industry == target AND role == target",
+      "industry+pain: industry == target AND pain_category == target",
+      "role+pain: role == target AND pain_category == target",
+      "industry_only: industry == target",
+      "role_only: role == target",
+      "pain_only: pain_category == target",
+      "fallback: none — composer picks a non-proof template variant"
+    ],
+    "tie_breakers": [
+      "1. Country match (Saudi Arabia preferred when recipient is KSA)",
+      "2. Size band match (exact > adjacent)",
+      "3. More recent captured_at",
+      "4. Higher delta_pct (stronger outcome, more compelling)",
+      "5. Stable: lowest id (deterministic)"
+    ],
+    "anti_repeat": "Do not reuse the same proof_point to the same contact within 30 days. Tracked via `data/cache/composer_proof_history/<contact_id>.jsonl`."
+  },
+  "ban_list": {
+    "_comment": "Words or patterns that must NEVER appear in a proof_point.",
+    "company_names_forbidden": true,
+    "founder_names_forbidden": true,
+    "brand_names_forbidden": true,
+    "allowed_brand_names": ["MUHIDE", "Ratl"],
+    "phrase_ban_list": [
+      "our client",
+      "our customer",
+      "عميلنا",
+      "زبوننا",
+      "a Fortune 500",
+      "global leader",
+      "world-class"
+    ]
+  },
+  "stats_derived_at_load_time": {
+    "_comment": "Populated by message_composer at module load; stored here only as a schema hint.",
+    "total_proof_points": 0,
+    "non_placeholder_count": 0,
+    "by_industry": {},
+    "by_role": {},
+    "by_pain_category": {},
+    "coverage_gaps": []
+  }
+}

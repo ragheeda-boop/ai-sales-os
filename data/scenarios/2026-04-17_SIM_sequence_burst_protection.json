@@ -1,0 +1,29 @@
+{
+  "type": "simulation",
+  "date": "2026-04-17",
+  "scenario": "S4: Sequence Enrollment Burst — 200 Contacts Eligible After Activation-First v8.0",
+  "trigger_rule": "R9",
+  "trigger_condition": {
+    "eligible_for_sequence": 200,
+    "daily_sequence_budget": 25,
+    "sequences_7day_avg": 50,
+    "burst_threshold": 100
+  },
+  "operator_state_at_trigger": {
+    "operating_mode": "safe_operator",
+    "budget_level": "starter",
+    "total_runs": 2
+  },
+  "v3_response_chain": {
+    "step_1_entrypoint": "ai-sales-os-entry classifies as OPERATION → governance check: budget=25 (starter), hard_cap=100",
+    "step_2_burst_check": "activation-controller check_burst: requested=200, learning phase (runs < 7) → threshold = soft_cap = 25. 200 > 25 → BURST DETECTED → BLOCK",
+    "step_3_action": "Operator caps enrollment at 25 (starter budget). Logs: '[Budget] Burst blocked: 200 eligible but starter budget is 25. Enrolling 25.'",
+    "step_4_execute": "python automation/auto_sequence.py --limit 25. Enrolls 25 contacts.",
+    "step_5_observe": "enrolled=25, remaining_eligible=175. No errors. Budget consumed: 25/25.",
+    "step_6_report": "Daily brief: '25 contacts enrolled (budget cap). 175 eligible contacts remain — budget will increase after 5 healthy runs (learning phase). Current pace: ~25/day, all 200 enrolled within 8 days.'",
+    "step_7_verify": "Hard cap check: 25 < 100 (hard_cap_sequences_per_day). Budget check: 25/25 consumed. Same-day dedup: flagged for today."
+  },
+  "expected_outcome": "Burst protection prevents sending 200 emails on day 1 (which could damage sender reputation). Instead, sends 25/day for 8 days, building sender reputation gradually. After 5 healthy runs, budget ramps to standard (35/day), clearing backlog faster.",
+  "actual_outcome": "SIMULATION — v8.0 Activation-First expected to unlock many new eligible contacts",
+  "lesson": "Activation-First (Decision #35) will cause a one-time surge of newly-eligible contacts. Burst protection is critical to prevent reputation damage. The starter budget of 25 sequences/day is the correct throttle for sender warming."
+}

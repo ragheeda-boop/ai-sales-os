@@ -1,0 +1,17 @@
+{
+  "schema_version": "1.0",
+  "updated_at": null,
+  "updated_by": null,
+  "execution_mode": "normal",
+  "approval": {
+    "required": false,
+    "last_approved_at": null,
+    "last_approved_by": null,
+    "expires_at": null,
+    "note": null
+  },
+  "segments": {},
+  "proofs": {},
+  "pain_sources": {},
+  "notes": "Operator Control Layer v1.0. Do not edit by hand — use scripts/learning/operator_controls.py. Schema: segments[<cell>]={force_state:'enabled'|'disabled'|'locked'|null, reason, set_by, set_at}; proofs[<proof_id>]={locked:bool, force_status:'promoted'|'neutral'|'demoted'|'disabled'|null, reason, set_by, set_at}; pain_sources[<source>]={force_state:'enabled'|'blocked'|null, reason, set_by, set_at}; execution_mode in {'safe','normal','aggressive'}; approval controls whether --apply is allowed."
+}

@@ -2,19 +2,25 @@
 
 **للمستخدم التشغيلي فقط. هذا ليس CLAUDE.md. هذا دليلك اليومي.**
 
-الإصدار: v2.0 — Operator-First (**Bootstrap Mode v0.1**)
-آخر تحديث: 2026-04-10
+الإصدار: v8.3 — Activation-First + Pipeline Orchestration + Channel Router
+آخر تحديث: 2026-04-18
 
 ---
 
-## ⚠️ وضع Bootstrap — اقرأ هذا أولًا
+## ✅ وضع Activation-First (v8.0)
 
-النظام حاليًا في **Bootstrap Mode**. لا توجد Tasks حقيقية ولا Opportunities حقيقية بعد. كل ما هو حقيقي اليوم هو **📥 Lead Inbox** الذي تملؤه يدويًا.
+النظام الآن في وضع **Activation-First**. تم إزالة شرط الحملات البريدية السابقة (emailer_campaign_ids) الذي كان يمنع دخول جهات الاتصال الجديدة.
 
-صفحة ⭐ اليوم تعتمد فقط على Lead Inbox. لا تبحث عن "اتصل اليوم" أو "الصفقات" — هذه الأقسام ستعود في v1.0 بعد أن تنقل 20+ lead إلى Contacts DB فعليًا.
+**ما يعمل الآن:**
+- **Apollo Sync** يجلب كل contact لديه owner + email (بدون شرط outreach سابق)
+- **Lead Scoring** يُسجّل كل الـ contacts ويصنفهم HOT/WARM/COLD
+- **Action Ready** يُقيّم 5 شروط ويفعّل checkbox
+- **CPS Decision Layer** يحسب أولوية كل شركة (P1/P2/P3)
+- **Action Engine v3.0** ينشئ مهام حسب Priority Tier
+- **Auto Sequence** يُسجّل contacts في Apollo Sequences
+- **📥 Lead Inbox** لا يزال يعمل للإدخال اليدوي
 
-**ما يعمل الآن:** إدخال يدوي في Lead Inbox → فرز → نقل يدوي إلى Contacts DB.
-**ما لا يعمل بعد:** auto_tasks, opportunity_manager, Morning Brief, Dashboard.
+**الإضافة:** صفحة ⭐ اليوم الآن تعرض Tasks حقيقية (اتصل اليوم + تابع اليوم) بالإضافة إلى Lead Inbox.
 
 ---
 

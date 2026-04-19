@@ -92,3 +92,34 @@ last_full_reset_stats.json
 # Runtime cache/stats
 enrich_cache.json
 last_*_stats.json
+
+# ─── v8.1+ Runtime artifacts ──────────────────────────────
+.claude.zip
+scripts/.claude/
+data/cache/
+data/stats/
+data/learning/feedback_history/
+data/learning/reports/
+data/learning/last_feedback_report.json
+data/learning/last_report_index.json
+data/learning/operator_overrides.backup.json
+scripts/enrichment/job_postings_cache.json
+scripts/governance/crossref_cache_*.json
+prospecting_events.jsonl
+mailbox_state.json
+mailbox_health.json
+pipelines/muqawil/pipeline/*_state.json
+pipelines/muqawil/pipeline/*_checkpoint*.json
+pipelines/muqawil/pipeline/dedup_*.json
+pipelines/muqawil/pipeline/06_page_map.json
+pipelines/muqawil/pipeline/final_notion_mems.json
+*.zip
+
+# ─── Root-level working artifacts (should live in docs/ or presentations/) ───
+/AI_Sales_OS_Notion_Workspace_Audit_v7.md
+/AI_Sales_OS_Notion_Workspace_Rebuild_Report.md
+/AI_Sales_OS_v7.0.1_Production_Closure_Report.docx
+/MUHIDE_GTM_Architecture_Redesign_v8.docx
+/MUHIDE_GTM_Evaluation_Top20.xlsx
+/Muhide_Platform_Arabic_2026.pptx
+/P2_Execution_Plan.xlsx

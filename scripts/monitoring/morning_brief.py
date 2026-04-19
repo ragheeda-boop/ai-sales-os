@@ -279,8 +279,8 @@ def fetch_apollo_quick_stats() -> Dict:
     try:
         resp = requests.post(
             f"{APOLLO_BASE_URL}/analytics/sync_report",
+            headers={"Content-Type": "application/json", "X-Api-Key": APOLLO_API_KEY},
             json={
-                "api_key": APOLLO_API_KEY,
                 "metrics": [
                     "num_emails_sent", "num_emails_replied",
                     "percent_emails_replied", "num_contacts_replied",

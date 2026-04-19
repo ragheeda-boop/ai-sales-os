@@ -10,28 +10,34 @@ These rules apply across every operation in AI Sales OS. They represent hard-won
 ## System Architecture
 
 ```
-Apollo.io (44,875 contacts, 15,407 companies)
+Apollo.io (45,086 contacts, 15,407 companies)
     ↓
-Python Scripts (daily_sync.py v2.3 → lead_score.py → action_ready_updater.py → auto_tasks.py → health_check.py)
+Python Scripts (8 modules, 29 scripts)
+  daily_sync.py v8.0 (Activation-First) → analytics_tracker → outcome_tracker →
+  meeting_tracker → opportunity_manager → job_postings_enricher →
+  lead_score.py v1.5 → action_ready_updater → company_priority_scorer (CPS Decision Layer v7.0) →
+  auto_tasks.py v3.0 (CPS-Driven) → auto_sequence → meeting_analyzer → health_check
     ↓
-Notion CRM (7 databases, HOT/WARM/COLD views)
+Notion CRM (7 databases, Company-Centric, HOT/WARM/COLD views)
     ↓
-GitHub Actions (daily at 7 AM KSA / 04:00 UTC)
+GitHub Actions (daily at 7 AM KSA / 04:00 UTC, 2-job pipeline)
 ```
 
-All scripts live in: `💻 CODE/Phase 3 - Sync/`
+All scripts live in: `scripts/` (8 modules: core, scoring, automation, governance, enrichment, meetings, monitoring, webhooks)
 
-## Codebase Files
+## Key Scripts
 
 | Script | Purpose | Status |
 |--------|---------|--------|
-| `daily_sync.py` | Apollo → Notion sync (3 modes: incremental/backfill/full) | ACTIVE |
-| `lead_score.py` | Score calculator + Lead Tier writer | ACTIVE |
-| `constants.py` | All field names, thresholds, SLA hours, seniority normalization | ACTIVE |
-| `notion_helpers.py` | Shared Notion API utilities | ACTIVE |
-| `action_ready_updater.py` | 5-condition gating for Action Ready checkbox | ACTIVE |
-| `auto_tasks.py` | SLA-based task creator for Action Ready contacts | ACTIVE |
-| `health_check.py` | Post-pipeline health validator | ACTIVE |
+| `core/daily_sync.py` | v8.0 Activation-First — Apollo → Notion sync (owner+email gates, no outreach required) | ACTIVE |
+| `scoring/lead_score.py` | v1.5 — Score (0-100) + Lead Tier + Sort Score | ACTIVE |
+| `scoring/company_priority_scorer.py` | Decision Layer v7.0 — CPS + Priority Tier (P1/P2/P3) + sparse-data cap | ACTIVE |
+| `core/constants.py` | All field names, thresholds, SLA hours, CPS_MIN_COMPONENTS=1 | ACTIVE |
+| `core/notion_helpers.py` | Shared Notion API utilities | ACTIVE |
+| `scoring/action_ready_updater.py` | 5-condition gating for Action Ready checkbox | ACTIVE |
+| `automation/auto_tasks.py` | v3.0 CPS-Driven — P1→Urgent Call/Strategic Email, P2→Follow-up/Scheduled Call | ACTIVE |
+| `automation/auto_sequence.py` | v4.0 — Auto-enroll Action Ready contacts in Apollo Sequences | ACTIVE |
+| `monitoring/health_check.py` | Post-pipeline health validator | ACTIVE |
 
 ## Data Reality Constraints
 
@@ -49,13 +55,13 @@ These are facts confirmed by direct Notion API queries — not assumptions:
 
 - **Tasks DB uses `status` type, NOT `select`.** The Status field in Tasks uses `{"status": {"name": "Not Started"}}` format, not `{"select": ...}`. Using the wrong format will silently fail.
 
-## Scoring Formula (v1.1 — Current)
+## Scoring Formula (v1.5 — Current)
 
 ```
-Score = Intent(10%) + Engagement(10%) + CompanySize(45%) + Seniority(35%)
+Score = Intent(10%) + Engagement(10%) + CompanySize(35%) + Seniority(30%) + IndustryFit(15%)
 ```
 
-The weights are intentionally skewed toward Size and Seniority because Intent and Engagement data is sparse. Do not switch to v2.0 weights until Intent data is actually populated.
+v1.5 added Industry Fit (15%) and rebalanced Size (45%→35%) and Seniority (35%→30%). The weights are intentionally skewed toward Size, Seniority, and Industry because Intent and Engagement data is sparse for pre-outreach contacts. Do not switch to v2.0 weights until Intent data is actually populated.
 
 | Tier | Score | SLA |
 |------|-------|-----|

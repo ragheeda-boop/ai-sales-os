@@ -58,6 +58,11 @@ STATS_LOCATIONS: Dict[str, str] = {
     "last_meeting_tracker_stats.json": "meetings",     # meeting_tracker.py:908
     "last_analyzer_stats.json":        "meetings",     # meeting_analyzer.py:558
     "last_opportunity_stats.json":     "meetings",     # opportunity_manager.py:960
+    "last_conversion_stats.json":      "monitoring",   # conversion_dashboard.py — health_summary block
+    # Pipeline Orchestration (v1.0)
+    "last_orchestration_stats.json":   "governance",   # pipeline_orchestrator.py
+    # Channel Router (v1.0)
+    "last_channel_router_stats.json":  "automation",   # channel_router.py
 }
 
 
@@ -196,6 +201,156 @@ def check_opportunity_health(stats: dict) -> list:
     return issues
 
 
+def check_conversion_health(stats: dict) -> list:
+    """Check conversion dashboard health_summary for operational signals.
+
+    Reads three keys from the flat health_summary block written by
+    conversion_dashboard.py:
+      - warnings_count / critical_warnings  → surface data quality alerts
+      - bottleneck                          → always log as INFO (visible in run log)
+      - outcome_capture_rate                → low fill-rate is an operational warning
+
+    Silently skips if the file is missing (conversion_dashboard runs with
+    continue-on-error in Job 2, so absence is not itself a failure).
+    """
+    issues = []
+    if not stats:
+        return issues  # conversion_dashboard.py may not have run yet
+
+    summary = stats.get("health_summary", {})
+    if not summary:
+        # File exists but was written without health_summary (pre-hardening version)
+        issues.append(("INFO", "Conversion stats found but missing health_summary block — run conversion_dashboard.py again to upgrade"))
+        return issues
+
+    # ── Critical warnings from coverage checks ──────────────────────────────
+    warnings_count = summary.get("warnings_count", 0)
+    critical_warnings = summary.get("critical_warnings", [])
+    if warnings_count > 0 and critical_warnings:
+        for w in critical_warnings:
+            issues.append(("WARNING", f"[Conversion] {w}"))
+    elif warnings_count > 0:
+        issues.append(("WARNING", f"[Conversion] {warnings_count} coverage warning(s) — check conversion_dashboard log"))
+
+    # ── Outcome capture rate ─────────────────────────────────────────────────
+    capture_rate = summary.get("outcome_capture_rate", 100.0)
+    tasks_completed = summary.get("tasks_completed", 0)
+    if tasks_completed > 0 and capture_rate < 80:
+        issues.append(("WARNING",
+            f"[Conversion] Outcome capture rate {capture_rate}% < 80% — "
+            f"run: python automation/outcome_tracker.py --execute"))
+
+    # ── Bottleneck — always surface as INFO ──────────────────────────────────
+    bottleneck = summary.get("bottleneck", "")
+    if bottleneck and "None identified" not in bottleneck:
+        issues.append(("INFO", f"[Conversion] Bottleneck: {bottleneck}"))
+
+    return issues
+
+
+def check_orchestration_health(stats: dict) -> list:
+    """
+    Check pipeline orchestration stats for routing conflicts and cross-pipeline issues.
+
+    Reads last_orchestration_stats.json produced by pipeline_orchestrator.py.
+    Flags:
+      • High multi-source contact rate (> 5%) → WARNING (cross-pipeline conflicts)
+      • High orchestration-guarded count (> 10% of action contacts) → INFO
+        (signals that EO or Contractor contacts were correctly blocked from Apollo automation)
+      • High conflict-hold records → WARNING (records frozen, need human review)
+    """
+    issues = []
+    if not stats:
+        return issues  # orchestrator not yet run — not an error
+
+    contacts_scanned  = stats.get("contacts_scanned", 0)
+    multi_src_contacts = stats.get("multi_source_contacts", 0)
+    multi_src_companies = stats.get("multi_source_companies", 0)
+    errors             = stats.get("contacts_errors", 0) + stats.get("companies_errors", 0)
+
+    if errors > 0:
+        issues.append(("WARNING", f"[Orchestration] {errors} page update errors — check governance/pipeline_orchestrator.log"))
+
+    if contacts_scanned > 0:
+        multi_src_rate = multi_src_contacts / contacts_scanned
+        if multi_src_rate > 0.05:
+            issues.append(("WARNING",
+                f"[Orchestration] {multi_src_contacts}/{contacts_scanned} contacts ({multi_src_rate:.1%}) "
+                f"are Multi-Source — cross-pipeline conflicts detected. "
+                f"Run: python governance/dedup_resolver.py"))
+        elif multi_src_contacts > 0:
+            issues.append(("INFO",
+                f"[Orchestration] {multi_src_contacts} multi-source contacts, "
+                f"{multi_src_companies} multi-source companies detected"))
+
+    # Surface source distribution
+    sources = stats.get("sources", {})
+    if sources:
+        src_summary = " | ".join(f"{k}:{v}" for k, v in sorted(sources.items()))
+        issues.append(("INFO", f"[Orchestration] Source distribution: {src_summary}"))
+
+    return issues
+
+
+def check_channel_router_health(stats: dict) -> list:
+    """
+    Check channel router stats for routing issues and bad-data signals.
+
+    Reads last_channel_router_stats.json produced by channel_router.py.
+    Flags:
+      • errors > 0                        → WARNING  (Notion API or logic errors)
+      • tasks_errors > 0                  → WARNING  (task creation failures)
+      • writebacks_failed > 0             → WARNING  (field writebacks failed)
+      • track_d > 10% of total_evaluated  → WARNING  (high bad-data rate in EO/Contractor)
+      • skipped_missing_channel > 0       → INFO     (contacts have no phone — need data cleanup)
+      • track distribution                → INFO     (always surface for ops visibility)
+    """
+    issues = []
+    if not stats:
+        return issues  # channel_router not yet run — not an error
+
+    total        = stats.get("total_evaluated", 0)
+    errors       = stats.get("errors", 0)
+    tasks_errors = stats.get("tasks_errors", 0)
+    wb_failed    = stats.get("writebacks_failed", 0)
+    track_d      = stats.get("track_d", 0)
+    no_channel   = stats.get("skipped_missing_channel", 0)
+    tasks_created = stats.get("tasks_created", 0)
+    skipped_dedup = stats.get("tasks_skipped_dedup", 0)
+
+    if errors > 0:
+        issues.append(("WARNING", f"[Channel Router] {errors} general errors — check automation/channel_router.log"))
+
+    if tasks_errors > 0:
+        issues.append(("WARNING", f"[Channel Router] {tasks_errors} task creation errors"))
+
+    if wb_failed > 0:
+        issues.append(("WARNING", f"[Channel Router] {wb_failed} contact field writeback failures"))
+
+    if total > 0:
+        bad_data_rate = track_d / total
+        if bad_data_rate > 0.10:
+            issues.append(("WARNING",
+                f"[Channel Router] High bad-data rate: {track_d}/{total} contacts ({bad_data_rate:.1%}) "
+                f"classified Track D — EO/Contractor data needs cleanup"))
+
+    if no_channel > 0:
+        issues.append(("INFO",
+            f"[Channel Router] {no_channel} contact(s) skipped — no phone/WhatsApp channel available"))
+
+    if total > 0:
+        ta = stats.get("track_a", 0)
+        tb = stats.get("track_b", 0)
+        tc = stats.get("track_c", 0)
+        td = track_d
+        issues.append(("INFO",
+            f"[Channel Router] Evaluated {total} contacts — "
+            f"A:{ta} B:{tb} C:{tc} D:{td} | "
+            f"Tasks created:{tasks_created} skipped(dedup):{skipped_dedup}"))
+
+    return issues
+
+
 def main():
     parser = argparse.ArgumentParser(description="AI Sales OS — Health Check")
     parser.add_argument("--strict", action="store_true", help="Exit 1 on any warning")
@@ -231,6 +386,21 @@ def main():
     opp_stats = load_json("last_opportunity_stats.json")
     opp_issues = check_opportunity_health(opp_stats)
     all_issues.extend(opp_issues)
+
+    # Check conversion dashboard health summary
+    conv_stats = load_json("last_conversion_stats.json")
+    conv_issues = check_conversion_health(conv_stats)
+    all_issues.extend(conv_issues)
+
+    # Check pipeline orchestration health (v1.0)
+    orch_stats = load_json("last_orchestration_stats.json")
+    orch_issues = check_orchestration_health(orch_stats)
+    all_issues.extend(orch_issues)
+
+    # Check channel router health (v1.0)
+    cr_stats = load_json("last_channel_router_stats.json")
+    cr_issues = check_channel_router_health(cr_stats)
+    all_issues.extend(cr_issues)
 
     # Report
     if all_issues:

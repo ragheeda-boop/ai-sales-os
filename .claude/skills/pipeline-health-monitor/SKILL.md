@@ -7,19 +7,37 @@ description: "Monitor daily pipeline health, detect failures, and alert on anoma
 
 You monitor the operational health of the entire AI Sales OS pipeline. The system runs daily without human intervention — your job is to catch when things go wrong before anyone notices.
 
-## Pipeline Flow (Daily at 7 AM KSA)
+## Pipeline Flow (Daily at 7 AM KSA) — v8.0 Activation-First
 
+Two sequential jobs. Each has its own 6-hour clock (total capacity ~9 hours).
+
+**Job 1: `sync-and-score`** (timeout 5h 50min)
 ```
-Step 1: daily_sync.py --mode incremental --hours 26
-Step 2: lead_score.py
-Step 3: action_ready_updater.py
-Step 4: auto_tasks.py (continue-on-error)
-Step 5: health_check.py
-Step 6: Upload logs (30-day retention)
-Step 7: Notify on failure
+Step 1:  scripts/core/daily_sync.py --mode incremental --hours 26 --gate audit --enrich-mode missing
+         (v8.0 Activation-First: owner+email gates only — no prior outreach required)
+Step 2:  scripts/enrichment/ai_sales_actions_enricher.py   (continue-on-error)
+Step 3:  scripts/enrichment/analytics_tracker.py --days 7  (continue-on-error)
+Step 4:  scripts/automation/outcome_tracker.py --execute   (continue-on-error)
+Step 5:  scripts/meetings/meeting_tracker.py --days 7      (continue-on-error)
+Step 6:  scripts/meetings/opportunity_manager.py           (continue-on-error)
+Step 7:  scripts/enrichment/job_postings_enricher.py --limit 50  (continue-on-error)
+Step 8:  scripts/scoring/lead_score.py
+Step 9:  scripts/scoring/action_ready_updater.py
+Step 10: scripts/scoring/company_priority_scorer.py        (continue-on-error)
+Step 11: Upload stats artifacts → passed to Job 2
 ```
 
-Managed by `.github/workflows/daily_sync.yml`.
+**Job 2: `action-and-track`** (timeout 3h)
+```
+Step 1: scripts/automation/auto_tasks.py        (continue-on-error)
+Step 2: scripts/automation/auto_sequence.py --limit 50  (continue-on-error)
+Step 3: scripts/meetings/meeting_analyzer.py --limit 10  (AI-only, non-blocking)
+Step 4: scripts/monitoring/health_check.py
+Step 5: Upload all logs as artifacts (30-day retention)
+Step 6: Notify on failure
+```
+
+Managed by `.github/workflows/daily_sync.yml` (v8.0).
 
 ## Health Check Script (`health_check.py`)
 
@@ -75,12 +93,15 @@ THRESHOLDS = {
 
 ## Log Files
 
-All in `💻 CODE/Phase 3 - Sync/`:
-- `daily_sync.log` — Sync execution details
-- `lead_score.log` — Scoring results and distribution
-- `action_ready.log` — Action Ready updates
-- `auto_tasks.log` — Task creation details
-- `health_check.log` — Health check results
+All logs write to their own module subdirectory (script-relative paths, v6.2+):
+- `scripts/core/daily_sync.log` — Sync execution details
+- `scripts/scoring/lead_score.log` — Scoring results and distribution
+- `scripts/scoring/action_ready.log` — Action Ready updates
+- `scripts/automation/auto_tasks.log` — Task creation details
+- `scripts/monitoring/health_check.log` — Health check results
+- `scripts/enrichment/analytics_tracker.log` — Engagement sync details
+- `scripts/automation/outcome_tracker.log` — Outcome loop details
+- `scripts/scoring/company_priority_scorer.log` — CPS / Decision Layer details
 
 ## Baseline Metrics (March 2026)
 
@@ -102,8 +123,8 @@ All in `💻 CODE/Phase 3 - Sync/`:
 ## Commands
 
 ```bash
-python health_check.py          # run all checks
-python health_check.py --strict # exit 1 on any warning (not just critical)
+python scripts/monitoring/health_check.py          # run all checks
+python scripts/monitoring/health_check.py --strict # exit 1 on any warning (not just critical)
 ```
 
 Always follow the shared rules in `shared-sales-os-rules`.

@@ -1,4 +1,4 @@
-name: "🔄 Apollo → Notion Daily Pipeline v7.0"
+name: "🔄 Apollo → Notion Daily Pipeline v8.4"
 
 on:
   # Daily at 7 AM KSA (UTC+3 = 04:00 UTC)
@@ -42,6 +42,15 @@ on:
         options:
           - 'yes'
           - 'no'
+      run_channel_router:
+        description: 'Run Channel Router (EO + Contractor routing)?'
+        required: true
+        default: 'yes'
+        type: choice
+        options:
+          - 'yes'       # auto mode, --execute (queues-only, capped, safety-guarded)
+          - 'dry-run'   # auto mode, no writes (simulate only)
+          - 'no'        # skip entirely
       enrich_mode:
         description: 'Enrichment mode (organizations/enrich)'
         required: true
@@ -277,6 +286,17 @@ jobs:
           path: scripts/
         continue-on-error: true
 
+      # ─── 4b. Pipeline Orchestrator ────────────────────────────────────────
+      # Tags un-orchestrated contacts with Pipeline Source, Routing Authority,
+      # Next Best Engine, etc. Runs 500/day until all 45K contacts are tagged.
+      # Uses local Muqawil CSV (no API) + 24h EO cache to avoid rate limits.
+      - name: "🗂 Pipeline Orchestrator"
+        working-directory: scripts
+        continue-on-error: true
+        run: |
+          echo "🗂 Running Pipeline Orchestrator (500 contacts)..."
+          python governance/pipeline_orchestrator.py --contacts-only --limit 500
+
       # ─── 5. Run Action Engine ─────────────────────────────────────────────
       - name: "⚡ Run Action Engine"
         if: ${{ github.event.inputs.run_action_engine != 'no' }}
@@ -294,6 +314,34 @@ jobs:
         run: |
           echo "📧 Enrolling contacts in sequences..."
           python automation/auto_sequence.py --limit 50
+
+      # ─── 6b. Channel Router — auto mode (EO + Contractor routing) ────────
+      # Decision #39 — Channel Router auto-execute. Runs in --auto mode which
+      # applies three independent safety controls:
+      #   1. Hard limit cap (default 50, max 200) — bounds blast radius
+      #   2. Prior-failure guard — auto-downgrades to dry-run if last run had
+      #      ≥10% failure rate (writebacks_failed + tasks_errors + errors over
+      #      total_evaluated, with a 5-record minimum sample). Fail-safe on
+      #      malformed prior stats: forces dry-run.
+      #   3. Queues-only default — Mode A (Notion task creation) is OFF in auto
+      #      runs unless --auto-allow-tasks is explicitly passed. Writebacks
+      #      (Follow-up Track / Next Best Action / Next Action Due / Automation
+      #      Eligible) are idempotent contact field writes and remain enabled.
+      # Default scheduled behavior: --auto --execute (queues + writebacks).
+      # Manual override: choose 'dry-run' to simulate without writes.
+      - name: "📡 Channel Router (auto, EO + Contractor routing)"
+        if: ${{ github.event.inputs.run_channel_router != 'no' }}
+        working-directory: scripts
+        continue-on-error: true
+        run: |
+          MODE="${{ github.event.inputs.run_channel_router || 'yes' }}"
+          if [ "$MODE" = "dry-run" ]; then
+            echo "📡 Channel Router (auto, DRY-RUN, queues-only, capped)..."
+            python automation/channel_router.py --auto
+          else
+            echo "📡 Channel Router (auto, EXECUTE, queues-only, capped)..."
+            python automation/channel_router.py --auto --execute
+          fi
 
       # NOTE: Meeting Tracker, Opportunity Manager, Analytics Tracker, and
       # Outcome Tracker previously lived here (Job 2 steps 7, 9, 10, 11).
@@ -320,6 +368,18 @@ jobs:
         run: |
           echo "🏥 Running health check..."
           python monitoring/health_check.py
+
+      # ─── 9. Conversion Dashboard ─────────────────────────────────────────
+      # Runs AFTER health_check so health context is already logged.
+      # --days 30 keeps the funnel window consistent across daily runs.
+      # Outputs: last_conversion_stats.json (health_summary block for future
+      # health_check.py integration) + Conversion_Dashboard.html
+      - name: "📊 Conversion Dashboard"
+        working-directory: scripts
+        continue-on-error: true
+        run: |
+          echo "📊 Generating Conversion Dashboard (last 30 days)..."
+          python monitoring/conversion_dashboard.py --days 30
 
       # ─── 13. Morning Brief ────────────────────────────────────────────────
       # ❄️ FROZEN 2026-04-10 — Operator-First v2.0 (restore: uncomment block below)
@@ -364,6 +424,7 @@ jobs:
             scripts/**/action_ready.log
             scripts/**/auto_tasks.log
             scripts/**/auto_sequence.log
+            scripts/**/pipeline_orchestrator.log
             scripts/**/job_postings.log
             scripts/**/analytics_tracker.log
             scripts/**/outcome_tracker*.log
@@ -374,6 +435,9 @@ jobs:
             scripts/**/morning_brief.log
             scripts/**/health_check.log
             scripts/**/dashboard_generator.log
+            scripts/**/conversion_dashboard.log
+            scripts/**/last_conversion_stats.json
+            dashboards/active/Conversion_Dashboard.html
             scripts/**/last_sync_stats.json
             scripts/**/last_action_stats.json
             scripts/**/last_sequence_stats.json
@@ -385,6 +449,12 @@ jobs:
             scripts/**/last_cps_stats.json
             scripts/**/company_priority_scorer.log
             scripts/**/ai_sales_actions_enricher.log
+            scripts/**/channel_router.log
+            scripts/**/last_channel_router_stats.json
+            scripts/**/channel_router_whatsapp_queue.json
+            scripts/**/channel_router_whatsapp_queue.csv
+            scripts/**/channel_router_call_queue.json
+            scripts/**/channel_router_call_queue.csv
             scripts/**/dashboard_stats.json
             scripts/**/morning_brief_*.md
           retention-days: 30
@@ -402,6 +472,8 @@ jobs:
           tail -30 scripts/automation/auto_tasks.log 2>/dev/null || echo "No action log"
           echo "=== Last 30 lines of sequence log ==="
           tail -30 scripts/automation/auto_sequence.log 2>/dev/null || echo "No sequence log"
+          echo "=== Last 30 lines of channel router log ==="
+          tail -30 scripts/automation/channel_router.log 2>/dev/null || echo "No channel router log"
           echo "=== Last 30 lines of meeting tracker log ==="
           tail -30 scripts/meetings/meeting_tracker.log 2>/dev/null || echo "No meeting tracker log"
           echo "=== Last 30 lines of opportunity manager log ==="

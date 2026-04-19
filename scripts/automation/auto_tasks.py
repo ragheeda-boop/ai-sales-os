@@ -45,6 +45,11 @@ from core.constants import (
     FIELD_DO_NOT_CALL, FIELD_OUTREACH_STATUS, FIELD_SENIORITY,
     FIELD_COUNTRY, FIELD_FULL_NAME, FIELD_APOLLO_CONTACT_ID,
     FIELD_CONTACT_OWNER,
+    # Phone + email fields (Rules 1 & 2 — channel selection)
+    FIELD_EMAIL, FIELD_WORK_PHONE, FIELD_MOBILE_PHONE, FIELD_HOME_PHONE,
+    FIELD_CORPORATE_PHONE, FIELD_OTHER_PHONE,
+    # Engagement signals (Rule 3 — opened-no-reply detection)
+    FIELD_EMAIL_OPENED, FIELD_EMAIL_OPEN_COUNT, FIELD_REPLIED,
     FIELD_TASK_TITLE, FIELD_TASK_PRIORITY, FIELD_TASK_STATUS,
     FIELD_TASK_DUE_DATE, FIELD_TASK_TYPE, FIELD_TASK_CONTACT,
     FIELD_TASK_COMPANY, FIELD_TASK_CONTEXT, FIELD_TASK_DESCRIPTION,
@@ -70,6 +75,14 @@ from core.constants import (
     FIELD_ACTION_OWNER, FIELD_ACTION_SLA,
     PRIORITY_P1, PRIORITY_P2, PRIORITY_P3,
     CPS_TIER_P1, CPS_TIER_P2,
+    # Pipeline Orchestration guards (v1.0)
+    FIELD_ROUTING_AUTHORITY, FIELD_PRIMARY_PIPELINE, FIELD_EXECUTION_MODE,
+    FIELD_PREFERRED_CHANNEL, FIELD_CONFLICT_STATUS,
+    ROUTING_AUTH_APOLLO_AUTO, ROUTING_AUTH_CONFLICT_HOLD,
+    PRIMARY_PIPELINE_APOLLO,
+    EXEC_MODE_PAUSED, EXEC_MODE_MANUAL,
+    CHANNEL_EMAIL, CHANNEL_WHATSAPP, CHANNEL_PHONE,
+    CONFLICT_STATUS_MULTI_SRC, CONFLICT_STATUS_UNDER_REVIEW,
 )
 
 # ── AI Priority → Task Priority map ──
@@ -182,6 +195,57 @@ def get_rule(score: float) -> Optional[Dict]:
         if score >= rule["min_score"]:
             return rule
     return None
+
+
+# ─── Channel Override Constants (Rules 1 & 2) ────────────────────────────────
+
+# Rule 1 threshold: Saudi contacts with phone + score ≥ this → Call/WhatsApp first
+SCORE_CHANNEL_OVERRIDE_THRESHOLD = 70
+
+# Saudi country values (any match triggers Rule 1)
+SAUDI_COUNTRY_VALUES = {"Saudi Arabia", "KSA", "SA", "المملكة العربية السعودية", "المملكة"}
+
+# Rule 3: WhatsApp follow-up task spec for opened-no-reply contacts
+WHATSAPP_FOLLOWUP_RULE = {
+    "tier": TIER_WARM,
+    "priority": "High",
+    "task_type": "WhatsApp Follow-up",
+    "action": "WHATSAPP",
+    "channel": "WhatsApp",
+    "sla_hours": 24,
+    "title_template": "💬 WA FOLLOW-UP: {company} — {name}",
+    "expected_outcome": "Send WhatsApp — contact opened email but hasn't replied",
+}
+
+
+def select_contact_channel(contact: Dict) -> Optional[str]:
+    """
+    Rules 1 & 2: Determine channel override from contact attributes.
+
+    Rule 1: Saudi + has_phone + score ≥ 70 → CHANNEL_PHONE (Call + WhatsApp first)
+    Rule 2: No phone + has_email → CHANNEL_EMAIL (email sequence only)
+
+    Returns CHANNEL_PHONE, CHANNEL_EMAIL, or None (no override — keep CPS default).
+    """
+    country = (contact.get("country") or "").strip()
+    has_phone = contact.get("has_phone", False)
+    has_email = contact.get("has_email", False)
+    score = contact.get("score", 0) or 0
+
+    # Rule 1: Saudi + phone + score ≥ 70 → escalate to WhatsApp/Call
+    is_saudi = (
+        country in SAUDI_COUNTRY_VALUES
+        or "saudi" in country.lower()
+        or country.upper() in ("SA", "KSA")
+    )
+    if is_saudi and has_phone and score >= SCORE_CHANNEL_OVERRIDE_THRESHOLD:
+        return CHANNEL_PHONE
+
+    # Rule 2: No phone + has email → email-only outreach
+    if not has_phone and has_email:
+        return CHANNEL_EMAIL
+
+    return None  # No override — use CPS default
 
 
 def get_cps_rule(priority_tier: str, ai_action_type: str) -> Optional[Dict]:
@@ -317,6 +381,23 @@ def extract_contact_info(page: Dict) -> Dict:
     def get_relation_ids(p):
         return [r["id"] for r in props.get(p, {}).get("relation", []) if r.get("id")]
 
+    def get_phone(p):
+        """Notion phone_number field type → string."""
+        return props.get(p, {}).get("phone_number") or ""
+
+    def get_email_field(p):
+        """Notion email field type → string."""
+        return props.get(p, {}).get("email") or ""
+
+    # Phone availability: any populated phone field = has_phone (Rule 1)
+    has_phone = bool(
+        get_phone(FIELD_WORK_PHONE) or get_phone(FIELD_MOBILE_PHONE) or
+        get_phone(FIELD_HOME_PHONE) or get_phone(FIELD_CORPORATE_PHONE) or
+        get_phone(FIELD_OTHER_PHONE)
+    )
+    # Email availability (Rule 2)
+    has_email = bool(get_email_field(FIELD_EMAIL))
+
     return {
         "page_id": page["id"],
         "name": get_title(FIELD_FULL_NAME),
@@ -329,11 +410,72 @@ def extract_contact_info(page: Dict) -> Dict:
         "company_ids": get_relation_ids("Company"),
         "company_name": get_text("Company Name for Emails"),
         "contact_owner": get_text(FIELD_CONTACT_OWNER),
+        # Channel routing fields (Rules 1 & 2)
+        "has_phone": has_phone,
+        "has_email": has_email,
+        # Engagement signals (Rule 3 — opened-no-reply detection)
+        "email_opened": get_checkbox(FIELD_EMAIL_OPENED),
+        "email_open_count": get_number(FIELD_EMAIL_OPEN_COUNT),
+        "replied": get_checkbox(FIELD_REPLIED),
         # Reply Intelligence fields (P1-C: downstream inputs)
         "ai_close_probability": get_number(FIELD_AI_CLOSE_PROBABILITY),
         "ai_next_action": get_select(FIELD_AI_NEXT_ACTION),
         "ai_reply_status": get_select(FIELD_AI_REPLY_STATUS),
+        # Pipeline Orchestration fields (v1.0 — may be empty before first orchestrator run)
+        "routing_authority": get_select(FIELD_ROUTING_AUTHORITY),
+        "primary_pipeline":  get_select(FIELD_PRIMARY_PIPELINE),
+        "execution_mode":    get_select(FIELD_EXECUTION_MODE),
+        "preferred_channel": get_select(FIELD_PREFERRED_CHANNEL),
+        "conflict_status":   get_select(FIELD_CONFLICT_STATUS),
     }
+
+
+# ─── Pipeline Orchestration Guard (v1.0) ─────────────────────────────────────
+
+def _is_orchestration_blocked(info: Dict) -> Tuple[bool, str]:
+    """
+    Return (blocked: bool, reason: str) based on Pipeline Orchestration fields.
+
+    Rules (in priority order):
+      1. Execution Mode = Paused → BLOCK (DNC / conflict hold)
+      2. Execution Mode = Manual-Only → BLOCK (human-only, no automation)
+      3. Routing Authority = Conflict-Hold → BLOCK (cross-pipeline conflict)
+      4. Primary Pipeline is set but NOT Apollo → BLOCK (wrong engine for this record)
+         Exception: if Primary Pipeline is empty (orchestrator not yet run), ALLOW
+         so we don't break the pipeline for un-orchestrated records.
+      5. Preferred Channel = WhatsApp → BLOCK (not an email-sequence contact)
+         Exception: if channel is empty, ALLOW.
+
+    Safety note: If orchestration fields are all empty (orchestrator not yet run),
+    ALL contacts pass through. The guard only fires once tags are written.
+    """
+    exec_mode       = info.get("execution_mode", "")
+    routing_auth    = info.get("routing_authority", "")
+    primary_pipeline = info.get("primary_pipeline", "")
+    preferred_channel = info.get("preferred_channel", "")
+    conflict_status  = info.get("conflict_status", "")
+
+    # Block 1: explicitly paused
+    if exec_mode == EXEC_MODE_PAUSED:
+        return True, f"Execution Mode={exec_mode}"
+
+    # Block 2: manual-only
+    if exec_mode == EXEC_MODE_MANUAL:
+        return True, f"Execution Mode={exec_mode} (manual-only pipeline)"
+
+    # Block 3: conflict hold
+    if routing_auth == ROUTING_AUTH_CONFLICT_HOLD:
+        return True, f"Routing Authority={routing_auth} (conflict pending review)"
+
+    # Block 4: non-Apollo primary pipeline (once tagged)
+    if primary_pipeline and primary_pipeline != PRIMARY_PIPELINE_APOLLO:
+        return True, f"Primary Pipeline={primary_pipeline} (not Apollo — wrong engine)"
+
+    # Block 5: WhatsApp-preferred contacts (EO / Contractors)
+    if preferred_channel == CHANNEL_WHATSAPP:
+        return True, f"Preferred Channel={preferred_channel} (use channel_router instead)"
+
+    return False, ""
 
 
 # ─── Group Contacts by Company ──────────────────────────────────────────────
@@ -740,7 +882,7 @@ def create_company_task(
         FIELD_TASK_AUTO_CREATED: {"checkbox": True},
         FIELD_TASK_AUTOMATION_TYPE: {"select": {"name": automation_type_value}},
         FIELD_TASK_TRIGGER_RULE: {"rich_text": [{"text": {"content":
-            f"Company-Centric v2.0: Best score >= {rule['min_score']} AND Action Ready = True"
+            f"Company-Centric v3.0: {rule.get('tier', 'N/A')} — {rule['task_type']} — Action Ready = True"
         }}]},
         # Link to BEST contact (representative, not sole target)
         FIELD_TASK_CONTACT: {"relation": [{"id": best_contact["page_id"]}]},
@@ -768,6 +910,52 @@ def create_company_task(
     except Exception as e:
         logger.error(f"Error creating task for company {company_name}: {e}")
         return None
+
+
+# ─── Rule 3: Opened-No-Reply WhatsApp Follow-up ─────────────────────────────
+
+def fetch_opened_no_reply_contacts() -> List[Dict]:
+    """
+    Rule 3: Find contacts who opened an email (Email Open Count ≥ 1) but never replied.
+    These are warm prospects who read the message but need a WhatsApp nudge.
+    Only returns Action Ready contacts (already scored + not DNC).
+    """
+    results = []
+    cursor = None
+
+    while True:
+        body = {
+            "page_size": 100,
+            "filter": {
+                "and": [
+                    {"property": FIELD_EMAIL_OPEN_COUNT, "number": {"greater_than_or_equal_to": 1}},
+                    {"property": FIELD_REPLIED, "checkbox": {"equals": False}},
+                    {"property": FIELD_ACTION_READY, "checkbox": {"equals": True}},
+                ]
+            },
+        }
+        if cursor:
+            body["start_cursor"] = cursor
+
+        rate_limiter.wait()
+        try:
+            resp = notion_request(
+                "POST",
+                f"{NOTION_BASE_URL}/databases/{NOTION_DATABASE_ID_CONTACTS}/query",
+                json=body,
+            )
+            data = resp.json()
+        except Exception as e:
+            logger.error(f"Error fetching opened-no-reply contacts: {e}")
+            break
+
+        results.extend(data.get("results", []))
+        if not data.get("has_more"):
+            break
+        cursor = data.get("next_cursor")
+
+    logger.info(f"Found {len(results)} contacts with opens but no reply (Rule 3)")
+    return results
 
 
 # ─── Mark Overdue Tasks ──────────────────────────────────────────────────────
@@ -850,12 +1038,25 @@ def main():
     contacts_info = []
     filtered_blocked = 0
 
+    filtered_orch = 0
     for page in raw_contacts:
         info = extract_contact_info(page)
 
         # Skip DNC or blocked outreach
         if info["dnc"] or info["outreach_status"] in OUTREACH_BLOCKED:
             filtered_blocked += 1
+            continue
+
+        # ── Pipeline Orchestration Guard (v1.0) ──────────────────────────────
+        # Skip contacts that belong to non-Apollo pipelines or have conflicts.
+        # This prevents email-sequence automation from firing on Engineering Offices
+        # (WhatsApp-first) or Contractors (call-first) contacts.
+        # SAFE: passes through ALL contacts when orchestration fields are empty
+        # (i.e., orchestrator has not yet been run — backwards-compatible).
+        blocked, block_reason = _is_orchestration_blocked(info)
+        if blocked:
+            filtered_orch += 1
+            logger.debug(f"  [Orch Guard] Skipping {info['name'][:35]}: {block_reason}")
             continue
 
         # Skip if no scoring rule applies
@@ -865,7 +1066,8 @@ def main():
 
         contacts_info.append(info)
 
-    logger.info(f"  {len(contacts_info)} contacts eligible ({filtered_blocked} blocked)")
+    logger.info(f"  {len(contacts_info)} contacts eligible "
+                f"({filtered_blocked} blocked, {filtered_orch} orchestration-guarded)")
 
     # Step 3: Group by company
     logger.info("Step 3: Grouping contacts by company...")
@@ -954,6 +1156,7 @@ def main():
         "skipped_no_company": 0,
         "skipped_p3_no_task": 0,
         "skipped_ai_action_none": 0,
+        "skipped_orchestration_guard": filtered_orch,   # v1.0 cross-pipeline guard
         "cps_driven": 0,
         "legacy_fallback": 0,
         "ai_overrides_applied": 0,
@@ -1002,6 +1205,50 @@ def main():
 
         if not rule:
             continue
+
+        # ── Channel Override: Rules 1 & 2 ────────────────────────────────────
+        # Rule 1: Saudi + phone + score ≥ 70 → force Call/WhatsApp (not email)
+        # Rule 2: No phone + has email → force Email (even for P1 contacts)
+        rule = dict(rule)  # shallow copy — never mutate the shared CPS_RULES dict
+        channel_override = select_contact_channel(best)
+        if channel_override == CHANNEL_PHONE and rule.get("channel") != "Phone":
+            # Escalate to phone/WhatsApp regardless of CPS default channel
+            original_type = rule.get("task_type", "")
+            rule["channel"] = "Phone"
+            rule["action"] = "CALL"
+            if rule.get("priority") == "Critical":
+                rule["task_type"] = "Urgent Call"
+                rule["title_template"] = "🔥📞 P1 CALL: {company} — {name}"
+            else:
+                rule["task_type"] = "Scheduled Call"
+                rule["title_template"] = "📞 P2 CALL: {company} — {name}"
+            rule["expected_outcome"] = "Call + WhatsApp — Saudi decision maker with phone, score ≥ 70"
+            logger.info(
+                f"  [Rule 1] {best['name']}: Saudi+phone+score≥70 → "
+                f"Phone/WhatsApp (was {original_type})"
+            )
+            stats.setdefault("channel_rule1_applied", 0)
+            stats["channel_rule1_applied"] += 1
+
+        elif channel_override == CHANNEL_EMAIL and rule.get("channel") == "Phone":
+            # Downgrade to email — contact has no phone but has email
+            original_type = rule.get("task_type", "")
+            rule["channel"] = "Email"
+            rule["action"] = "EMAIL"
+            if rule.get("priority") == "Critical":
+                rule["task_type"] = "Strategic Email"
+                rule["title_template"] = "🔥 P1 STRATEGIC EMAIL: {company} — {name}"
+                rule["expected_outcome"] = "Send strategic email — no phone available"
+            else:
+                rule["task_type"] = "Follow-up"
+                rule["title_template"] = "P2 FOLLOW-UP: {company} — {name}"
+                rule["expected_outcome"] = "Send follow-up email — no phone available"
+            logger.info(
+                f"  [Rule 2] {best['name']}: no phone, has email → "
+                f"Email (was {original_type})"
+            )
+            stats.setdefault("channel_rule2_applied", 0)
+            stats["channel_rule2_applied"] += 1
 
         # Company-level dedup: check if company already has open task of this type
         if company_id in open_company_tasks:
@@ -1061,6 +1308,68 @@ def main():
         else:
             stats["errors"] += 1
 
+    # ── Step 6: WhatsApp Follow-up for opened-no-reply contacts (Rule 3) ──────
+    logger.info("Step 6: WhatsApp follow-up for opened-no-reply contacts (Rule 3)...")
+    wa_created = 0
+    wa_skipped_task = 0
+    wa_skipped_no_phone = 0
+    wa_errors = 0
+
+    opened_no_reply_pages = fetch_opened_no_reply_contacts()
+    for page in opened_no_reply_pages:
+        info = extract_contact_info(page)
+
+        # Must have a company
+        if not info["company_ids"]:
+            continue
+        company_id = info["company_ids"][0]
+
+        # Skip orchestration-blocked contacts (EO / Contractor / Conflict-Hold)
+        blocked, _ = _is_orchestration_blocked(info)
+        if blocked:
+            continue
+
+        # Must have phone — WhatsApp requires a phone number
+        if not info.get("has_phone"):
+            wa_skipped_no_phone += 1
+            continue
+
+        # Company-level dedup: skip if open WhatsApp Follow-up task already exists
+        if company_id in open_company_tasks and "WhatsApp Follow-up" in open_company_tasks[company_id]:
+            wa_skipped_task += 1
+            continue
+
+        company_owner = company_owner_cache.get(company_id) or info.get("contact_owner")
+        company_name = info["company_name"] or "Unknown"
+        title = WHATSAPP_FOLLOWUP_RULE["title_template"].format(
+            name=info["name"], company=company_name
+        )
+
+        if args.dry_run:
+            open_count = info.get("email_open_count", 0)
+            logger.info(
+                f"  [DRY RUN] WA Follow-up: {title} | Opens: {open_count}"
+            )
+            wa_created += 1
+            continue
+
+        page_id = create_company_task(
+            company_id, info, [info], WHATSAPP_FOLLOWUP_RULE, company_owner
+        )
+        if page_id:
+            wa_created += 1
+            logger.info(f"  💬 WA Follow-up created: {company_name} — {info['name']}")
+        else:
+            wa_errors += 1
+
+    logger.info(
+        f"  WhatsApp Follow-ups: {wa_created} created | "
+        f"{wa_skipped_task} skipped (task exists) | "
+        f"{wa_skipped_no_phone} skipped (no phone)"
+    )
+    stats["whatsapp_followups_created"] = wa_created
+    stats["tasks_created"] += wa_created  # include in total
+
     elapsed = time.time() - start_time
 
     logger.info("=" * 70)
@@ -1077,6 +1386,9 @@ def main():
     logger.info(f"  Skipped (P3, no task): {stats['skipped_p3_no_task']}")
     logger.info(f"  Skipped (AI=None):     {stats['skipped_ai_action_none']}")
     logger.info(f"  AI priority overrides: {stats['ai_overrides_applied']}")
+    logger.info(f"  Channel Rule 1 (Saudi+phone→Call): {stats.get('channel_rule1_applied', 0)}")
+    logger.info(f"  Channel Rule 2 (no phone→Email):   {stats.get('channel_rule2_applied', 0)}")
+    logger.info(f"  WhatsApp Follow-ups (Rule 3):      {stats.get('whatsapp_followups_created', 0)}")
     logger.info(f"  Errors:                {stats['errors']}")
     logger.info(f"  Time:                  {elapsed:.1f}s")
     logger.info("=" * 70)

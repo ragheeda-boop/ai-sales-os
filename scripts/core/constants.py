@@ -431,6 +431,60 @@ FIELD_TASK_AUTOMATION_TYPE = "Automation Type"
 FIELD_TASK_TRIGGER_RULE = "Trigger Rule"
 FIELD_TASK_COMPLETED_AT = "Completed At"
 
+# ── Outcome Tracking Fields (v2.0 — 2026-04-18) ──────────────────────────────
+# These fields track what happened after a task was completed.
+
+FIELD_CALL_OUTCOME    = "Call Outcome"   # select — what happened during the call/contact
+FIELD_SALES_OUTCOME   = "Sales Outcome"  # select — business result (Won/In Progress/Lost)
+FIELD_OUTCOME_NOTES   = "Outcome Notes"  # rich_text — free-form notes on outcome
+
+# Canonical Call Outcome values (v2.0)
+# Legacy values (Connected, No Answer, Left Voicemail, Wrong Number, Callback Requested)
+# were migrated to these canonical values on 2026-04-18.
+CALL_OUTCOME_MEETING_SCHEDULED = "Meeting Scheduled"  # → Sales Outcome = In Progress (strongest)
+CALL_OUTCOME_INTERESTED         = "Interested"          # → Sales Outcome = In Progress (positive)
+CALL_OUTCOME_FOLLOW_UP_NEEDED   = "Follow-up Needed"    # → Sales Outcome = In Progress (alive)
+CALL_OUTCOME_NO_RESPONSE        = "No Response"         # → Sales Outcome = In Progress (tried)
+CALL_OUTCOME_NOT_INTERESTED     = "Not Interested"      # → Sales Outcome = Lost + DNC
+CALL_OUTCOME_WRONG_CONTACT      = "Wrong Contact"       # → Sales Outcome = Lost + Archive
+
+# Sales Outcome canonical values
+SALES_OUTCOME_WON         = "Won"
+SALES_OUTCOME_IN_PROGRESS = "In Progress"
+SALES_OUTCOME_LOST        = "Lost"
+
+# Call Outcome → Sales Outcome mapping (single source of truth)
+CALL_OUTCOME_TO_SALES_OUTCOME = {
+    CALL_OUTCOME_MEETING_SCHEDULED: SALES_OUTCOME_IN_PROGRESS,
+    CALL_OUTCOME_INTERESTED:         SALES_OUTCOME_IN_PROGRESS,
+    CALL_OUTCOME_FOLLOW_UP_NEEDED:   SALES_OUTCOME_IN_PROGRESS,
+    CALL_OUTCOME_NO_RESPONSE:        SALES_OUTCOME_IN_PROGRESS,
+    CALL_OUTCOME_NOT_INTERESTED:     SALES_OUTCOME_LOST,
+    CALL_OUTCOME_WRONG_CONTACT:      SALES_OUTCOME_LOST,
+}
+
+# Legacy Call Outcome values → canonical values (applied during migration)
+LEGACY_CALL_OUTCOME_MAP = {
+    "Connected":          CALL_OUTCOME_INTERESTED,
+    "No Answer":          CALL_OUTCOME_NO_RESPONSE,
+    "Left Voicemail":     CALL_OUTCOME_NO_RESPONSE,
+    "Wrong Number":       CALL_OUTCOME_WRONG_CONTACT,
+    "Callback Requested": CALL_OUTCOME_FOLLOW_UP_NEEDED,
+}
+
+# Call Outcome → outcome category (for analytics and stats)
+CALL_OUTCOME_CATEGORY = {
+    CALL_OUTCOME_MEETING_SCHEDULED: "success",
+    CALL_OUTCOME_INTERESTED:         "success",
+    CALL_OUTCOME_FOLLOW_UP_NEEDED:   "alive",
+    CALL_OUTCOME_NO_RESPONSE:        "alive",
+    CALL_OUTCOME_NOT_INTERESTED:     "lost",
+    CALL_OUTCOME_WRONG_CONTACT:      "data_issue",
+}
+
+# Archive reason for Wrong Contact
+ARCHIVE_REASON_WRONG_CONTACT = "Wrong Contact"
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # SCORE TIERS & THRESHOLDS
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -818,6 +872,183 @@ COMPANY_KEY_FIELDS = [
 SOFT_DELETE_DAYS = 30  # Days before soft-deleted records can be hard-deleted
 
 # ═══════════════════════════════════════════════════════════════════════════════
+# PIPELINE ORCHESTRATION LAYER (v1.0 — 2026-04-18)
+#
+# Three data pipelines feed the unified CRM:
+#   • Apollo          — B2B corporate contacts, formal email sequences
+#   • Engineering-Offices — Ministry-licensed engineering offices (مكاتب هندسية),
+#                         75% personal Gmail, WhatsApp-first channel
+#   • Contractors     — Muqawil-scraped contractors, classification-graded,
+#                         phone/call first channel
+#
+# The orchestration layer adds 10 new fields to Companies + Contacts DB so that
+# auto_tasks.py and auto_sequence.py can route correctly without firing the wrong
+# automation at the wrong segment.
+#
+# New Notion fields (additive — do NOT break existing schema):
+#   Pipeline Source    — select: where this record originated
+#   Source History     — rich_text: comma-separated history of all sources seen
+#   ICP Type           — select: broad buyer archetype
+#   Primary Pipeline   — select: authoritative pipeline that owns this record
+#   Pipeline Priority  — select: relative urgency within the primary pipeline
+#   Routing Authority  — select: which engine has permission to act
+#   Conflict Status    — select: whether cross-pipeline conflicts exist
+#   Preferred Channel  — select: first-contact channel derived from source rules
+#   Execution Mode     — select: how much automation is allowed
+#   Next Best Engine   — select: the next downstream script that should fire
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# ── Field names (Notion property names) ─────────────────────────────────────
+FIELD_PIPELINE_SOURCE   = "Pipeline Source"    # select
+FIELD_SOURCE_HISTORY    = "Source History"     # rich_text  (append-only log)
+FIELD_ICP_TYPE          = "ICP Type"           # select
+FIELD_PRIMARY_PIPELINE  = "Primary Pipeline"   # select
+FIELD_PIPELINE_PRIORITY = "Pipeline Priority"  # select
+FIELD_ROUTING_AUTHORITY = "Routing Authority"  # select
+FIELD_CONFLICT_STATUS   = "Conflict Status"    # select
+FIELD_PREFERRED_CHANNEL = "Preferred Channel"  # select
+FIELD_EXECUTION_MODE    = "Execution Mode"     # select
+FIELD_NEXT_BEST_ENGINE  = "Next Best Engine"   # select
+
+# ── Pipeline Source canonical values ────────────────────────────────────────
+PIPELINE_SRC_APOLLO  = "Apollo"
+PIPELINE_SRC_EO      = "Engineering-Offices"
+PIPELINE_SRC_MUQAWIL = "Contractors"
+PIPELINE_SRC_MIXED   = "Mixed"
+PIPELINE_SRC_MANUAL  = "Manual"
+PIPELINE_SRC_UNKNOWN = "Unknown"
+
+# ── ICP Type canonical values ────────────────────────────────────────────────
+ICP_TYPE_B2B_CORP   = "B2B-Corporate"       # Apollo main pipeline: formal orgs
+ICP_TYPE_MINISTRY   = "Ministry-Office"     # Engineering offices: licensed offices
+ICP_TYPE_CONTRACTOR = "Contractor"          # Muqawil: classified contractors
+ICP_TYPE_MIXED      = "Mixed"               # Record spans multiple archetypes
+ICP_TYPE_UNKNOWN    = "Unknown"
+
+# ── Primary Pipeline canonical values ───────────────────────────────────────
+PRIMARY_PIPELINE_APOLLO  = "Apollo"
+PRIMARY_PIPELINE_EO      = "Engineering-Offices"
+PRIMARY_PIPELINE_MUQAWIL = "Contractors"
+
+# ── Pipeline Priority canonical values ──────────────────────────────────────
+PIPELINE_PRIORITY_P1 = "P1"    # High-signal, immediate action
+PIPELINE_PRIORITY_P2 = "P2"    # Warm, schedule action
+PIPELINE_PRIORITY_P3 = "P3"    # Cold, no task created
+
+# ── Routing Authority canonical values ──────────────────────────────────────
+# Who is ALLOWED to act on this record right now.
+ROUTING_AUTH_APOLLO_AUTO    = "Apollo-Auto"      # auto_tasks + auto_sequence may fire
+ROUTING_AUTH_EO_MANUAL      = "EO-Manual"        # channel_router / manual WA/call only
+ROUTING_AUTH_MUQAWIL_MANUAL = "Contractor-Manual" # call-only, manual CRM update
+ROUTING_AUTH_CONFLICT_HOLD  = "Conflict-Hold"    # frozen: orchestrator review required
+
+# ── Conflict Status canonical values ────────────────────────────────────────
+CONFLICT_STATUS_CLEAN       = "Clean"            # Single source, no ambiguity
+CONFLICT_STATUS_MULTI_SRC   = "Multi-Source"     # Same contact in >1 pipeline DB
+CONFLICT_STATUS_UNDER_REVIEW = "Under-Review"    # Flagged, awaiting human decision
+CONFLICT_STATUS_RESOLVED    = "Resolved"         # Conflict acknowledged + resolved
+
+# ── Preferred Channel canonical values ──────────────────────────────────────
+CHANNEL_EMAIL     = "Email"
+CHANNEL_WHATSAPP  = "WhatsApp"
+CHANNEL_PHONE     = "Phone"
+CHANNEL_MIXED     = "Mixed"
+CHANNEL_UNKNOWN   = "Unknown"
+
+# ── Execution Mode canonical values ─────────────────────────────────────────
+# Controls how aggressively automation may act.
+EXEC_MODE_AUTOMATED  = "Automated"    # Full auto: tasks + sequences fire freely
+EXEC_MODE_SEMI_AUTO  = "Semi-Auto"    # Creates tasks; human executes channel action
+EXEC_MODE_MANUAL     = "Manual-Only"  # No automation; human does everything
+EXEC_MODE_PAUSED     = "Paused"       # Temporarily stopped (conflict / DNC / review)
+
+# ── Next Best Engine canonical values ───────────────────────────────────────
+ENGINE_AUTO_TASKS    = "auto_tasks"       # Create Notion task (call/email)
+ENGINE_AUTO_SEQ      = "auto_sequence"    # Enroll in Apollo email sequence
+ENGINE_CHANNEL_ROUTER = "channel_router"  # Route to WA/Phone (EO + Contractors)
+ENGINE_MANUAL        = "manual"           # Human-only action
+ENGINE_NONE          = "none"             # No action needed / already handled
+
+# ── Orchestration source-inference rules ─────────────────────────────────────
+# Personal email providers — contacts with these domains are UNLIKELY to be
+# reachable via formal corporate sequences (WhatsApp/phone preferred).
+PERSONAL_EMAIL_DOMAINS = {
+    "gmail.com", "hotmail.com", "yahoo.com", "outlook.com",
+    "icloud.com", "live.com", "me.com", "msn.com",
+    "ymail.com", "hotmail.co.uk", "googlemail.com",
+}
+
+# Saudi government / ministry domain patterns (partial match)
+MINISTRY_DOMAIN_PATTERNS = (
+    ".gov.sa", "housing.gov.sa", "moc.gov.sa", "moi.gov.sa",
+    "mom.gov.sa", "mewa.gov.sa", "mc.gov.sa", "rcrc.gov.sa",
+)
+
+# Orchestration routing rules per source — what each pipeline maps to
+PIPELINE_ROUTING_MAP = {
+    PIPELINE_SRC_APOLLO: {
+        "icp_type":         ICP_TYPE_B2B_CORP,
+        "routing_authority": ROUTING_AUTH_APOLLO_AUTO,
+        "preferred_channel": CHANNEL_EMAIL,
+        "execution_mode":   EXEC_MODE_AUTOMATED,
+        "next_best_engine": ENGINE_AUTO_SEQ,
+    },
+    PIPELINE_SRC_EO: {
+        "icp_type":         ICP_TYPE_MINISTRY,
+        "routing_authority": ROUTING_AUTH_EO_MANUAL,
+        "preferred_channel": CHANNEL_WHATSAPP,
+        "execution_mode":   EXEC_MODE_SEMI_AUTO,
+        "next_best_engine": ENGINE_CHANNEL_ROUTER,
+    },
+    PIPELINE_SRC_MUQAWIL: {
+        "icp_type":         ICP_TYPE_CONTRACTOR,
+        "routing_authority": ROUTING_AUTH_MUQAWIL_MANUAL,
+        "preferred_channel": CHANNEL_PHONE,
+        "execution_mode":   EXEC_MODE_SEMI_AUTO,
+        "next_best_engine": ENGINE_CHANNEL_ROUTER,
+    },
+    PIPELINE_SRC_MIXED: {
+        "icp_type":         ICP_TYPE_MIXED,
+        "routing_authority": ROUTING_AUTH_CONFLICT_HOLD,
+        "preferred_channel": CHANNEL_UNKNOWN,
+        "execution_mode":   EXEC_MODE_PAUSED,
+        "next_best_engine": ENGINE_MANUAL,
+    },
+}
+
+# ── Orchestration DB identifiers (cross-pipeline scan keys) ─────────────────
+# The orchestrator reads from these DBs to build cross-pipeline email/domain maps.
+EO_NOTION_DB_ID      = "b85c24be6aa941a395dc33fd1c5f566a"  # مكاتب هندسية
+MUQAWIL_NOTION_DB_ID = "25384c7f9128462b8737773004e7d1bd"  # Contractors
+
+# EO email field name (different from main Contacts DB "Email")
+EO_EMAIL_FIELD        = "Main Email"
+EO_MOBILE_FIELD       = "Mobile"
+EO_WA_FIELD           = "WhatsApp"
+EO_COMPANY_NAME_FIELD = "Company Name"
+
+# Muqawil email and phone fields  (05_rules_engine.py schema)
+MUQAWIL_EMAIL_FIELD   = "Main Email"
+MUQAWIL_PHONE_FIELD   = "Mobile"
+
+# CPS Decision Layer fields (v7.0) — used by company_priority_scorer + auto_tasks
+FIELD_COMPANY_PRIORITY_SCORE = "Company Priority Score"   # number 0-100
+FIELD_PRIORITY_TIER          = "Priority Tier"            # select: P1/P2/P3
+FIELD_BEST_CONTACT           = "Best Contact"             # rich_text
+FIELD_NEXT_ACTION            = "Next Action"              # rich_text
+FIELD_PRIORITY_REASON        = "Priority Reason"          # rich_text
+FIELD_ACTION_OWNER           = "Action Owner"             # select
+FIELD_ACTION_SLA             = "Action SLA"               # rich_text
+FIELD_AI_RISK_FLAG           = "AI Risk Flag"             # rich_text
+
+PRIORITY_P1 = "P1"
+PRIORITY_P2 = "P2"
+PRIORITY_P3 = "P3"
+
+CPS_TIER_P1 = "P1"
+CPS_TIER_P2 = "P2"
+
+# ═══════════════════════════════════════════════════════════════════════════════
 # ICP INDUSTRY FIT SCORING (v1.5)
 # Scores reflect MUHIDE's B2B trade governance & FinTech value proposition.
 # Applied as 15% weight in Lead Score formula.
@@ -949,6 +1180,128 @@ CPS_AI_MUHIDE_WEIGHT = 0.30      # MUHIDE Fit Score (direct 0-100)
 
 # AI Priority → numeric score mapping
 AI_PRIORITY_SCORE = {"P1": 100, "P2": 70, "P3": 40}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# CHANNEL ROUTER (v1.0 — 2026-04-18)
+#
+# scripts/automation/channel_router.py — execution engine for EO and Contractor
+# records that were intentionally blocked from Apollo-native automation.
+#
+# The script reads records where Next Best Engine = channel_router, classifies
+# them into 4 tracks (A/B/C/D), writes back routing decisions to Notion, creates
+# tasks in the Tasks DB, and exports operator queues to JSON + CSV.
+#
+# 4 Tracks:
+#   A — Direct Reply     : contact has responded / replied / meeting booked
+#   B — Interested       : positive signal, no direct reply yet
+#   C — Stale Re-engage  : tried before, no reply, not bad data
+#   D — Bad Data         : bounced / spam / missing valid channel
+#
+# New Notion fields (Contacts DB — must be created before first run):
+#   Follow-up Track    — select: A / B / C / D
+#   Next Best Action   — rich_text
+#   Next Action Due    — date
+#   Automation Eligible — checkbox
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# ── Writeback field names (new — to be added to Contacts DB) ────────────────
+FIELD_FOLLOWUP_TRACK     = "Follow-up Track"      # select: A / B / C / D
+FIELD_NEXT_BEST_ACTION   = "Next Best Action"     # rich_text — what to do next
+FIELD_NEXT_ACTION_DUE    = "Next Action Due"      # date — when to do it
+FIELD_AUTOMATION_ELIGIBLE = "Automation Eligible" # checkbox — true = eligible for scripts
+
+# ── Track canonical values ───────────────────────────────────────────────────
+CR_TRACK_A = "A"    # Direct Reply — highest priority, same-day action
+CR_TRACK_B = "B"    # Interested / Positive Signal — high priority, 24-48h
+CR_TRACK_C = "C"    # Stale Re-engage — medium priority, 2-3 days
+CR_TRACK_D = "D"    # Bad Data / Data Recovery — flag and repair first
+
+# ── Track labels (human-readable) ───────────────────────────────────────────
+CR_TRACK_LABELS = {
+    CR_TRACK_A: "Direct Reply",
+    CR_TRACK_B: "Interested",
+    CR_TRACK_C: "Stale Re-engage",
+    CR_TRACK_D: "Bad Data",
+}
+
+# ── Track SLA (hours from now) ───────────────────────────────────────────────
+CR_TRACK_A_HOURS = 4     # Same day — within 4 hours
+CR_TRACK_B_HOURS = 24    # Next day — within 24 hours
+CR_TRACK_C_HOURS = 72    # Within 3 days
+CR_TRACK_D_HOURS = 48    # Data recovery within 2 days
+
+# ── Task types created by channel_router ────────────────────────────────────
+# These must exist as select options in the Tasks DB "Task Type" field.
+CR_TASK_PRIORITY_CALL  = "Priority Call"      # Track A Contractor + Track A EO escalation
+CR_TASK_WA_FOLLOWUP    = "WhatsApp Follow-up" # Track A/B EO — WhatsApp outreach
+CR_TASK_RE_ENGAGEMENT  = "Re-engagement"      # Track C — stale outreach attempt
+CR_TASK_DATA_RECOVERY  = "Data Recovery"      # Track D — flag for data cleanup
+
+# ── Task priorities per track ────────────────────────────────────────────────
+CR_TASK_PRIORITIES = {
+    CR_TRACK_A: "Critical",
+    CR_TRACK_B: "High",
+    CR_TRACK_C: "Medium",
+    CR_TRACK_D: "Medium",
+}
+
+# ── Outreach statuses indicating a positive signal (Track B criteria) ────────
+CR_POSITIVE_STATUSES = {
+    OUTREACH_MEETING_BOOKED,   # "Meeting Booked"
+    OUTREACH_REPLIED,          # "Replied"
+    "Interested",              # custom value written by outcome_tracker
+}
+
+# ── Outreach statuses indicating engagement attempt (Track C criteria) ───────
+CR_ATTEMPTED_STATUSES = {
+    OUTREACH_IN_SEQUENCE,  # "In Sequence"
+    OUTREACH_SENT,         # "Sent"
+    OUTREACH_OPENED,       # "Opened"
+}
+
+# ── Message templates per track + channel ───────────────────────────────────
+# Deterministic fixed templates — NOT generated by AI.
+# Keys: (track, channel) → template string.
+# Placeholders: {name} = contact first name, {company} = company name
+CR_MESSAGE_TEMPLATES = {
+    # ── Track A: Direct Reply ──────────────────────────────────────────────
+    (CR_TRACK_A, "WhatsApp"): (
+        "مرحباً {name}، شكراً على ردكم. يسعدنا تحديد وقت مناسب للحديث عن كيفية "
+        "دعم {company} من خلال منصة مُحيد. هل تفضلون موعداً هذا الأسبوع؟"
+    ),
+    (CR_TRACK_A, "Phone"): (
+        "Calling back {name} at {company} — they responded to our outreach. "
+        "Objective: schedule a meeting. Reference their response and confirm interest."
+    ),
+    # ── Track B: Interested ────────────────────────────────────────────────
+    (CR_TRACK_B, "WhatsApp"): (
+        "مرحباً {name}، نتابع معكم من {company}. نودّ مشاركتكم كيف تساعد منصة مُحيد "
+        "في تبسيط عمليات التجارة والتمويل. هل يمكننا الاتفاق على وقت قصير للتواصل؟"
+    ),
+    (CR_TRACK_B, "Phone"): (
+        "Calling {name} at {company} — positive interest signal detected. "
+        "Goal: confirm interest and schedule a discovery call."
+    ),
+    # ── Track C: Stale Re-engage ───────────────────────────────────────────
+    (CR_TRACK_C, "WhatsApp"): (
+        "مرحباً {name}، هذا تواصل من فريق مُحيد بخصوص {company}. "
+        "نودّ مشاركتكم آخر التحديثات في منصتنا وكيف قد تلائم احتياجاتكم. "
+        "هل لديكم دقيقتان هذا الأسبوع؟"
+    ),
+    (CR_TRACK_C, "Phone"): (
+        "Re-engaging {name} at {company} — prior outreach with no reply. "
+        "New angle: reference recent platform update or industry event. Keep it brief."
+    ),
+    # ── Track D: Bad Data (internal note only — not sent to contact) ────────
+    (CR_TRACK_D, "WhatsApp"): (
+        "[DATA RECOVERY] Contact {name} at {company} — "
+        "no valid WhatsApp or phone found. Verify contact details in CRM."
+    ),
+    (CR_TRACK_D, "Phone"): (
+        "[DATA RECOVERY] Contact {name} at {company} — "
+        "email bounced or blocked. Verify contact details before outreach."
+    ),
+}
 
 # AI Qualification → numeric score mapping
 AI_QUAL_SCORE = {"Qualified": 100, "Possible Fit": 60, "Disqualified": 0}

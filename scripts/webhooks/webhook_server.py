@@ -484,6 +484,140 @@ def webhook_listener():
         return jsonify({"error": str(e)}), 500
 
 
+# ============================================================================
+# ESCALATION INBOX BRIDGE
+# ============================================================================
+# Real-time signal feed for the HOT Lead Escalation Layer. Apollo fires an
+# event → we append it to the escalation webhook inbox (JSONL) → a scheduled
+# `escalation_engine.py --live` run drains + processes. This endpoint is a
+# thin shim: it does NOT call Notion, NOT call the engine, and does NOT
+# block. Just validates + appends. Appending is O(1) and durable (JSONL).
+
+_ESCALATION_IMPORT_OK: Optional[bool] = None
+_ESCALATION_IMPORT_ERR: Optional[str] = None
+
+
+def _lazy_import_escalation_live():
+    """Idempotent import of escalation_live. Caches success / failure."""
+    global _ESCALATION_IMPORT_OK, _ESCALATION_IMPORT_ERR
+    if _ESCALATION_IMPORT_OK is True:
+        import escalation_live  # already on sys.path after first success
+        return escalation_live
+    if _ESCALATION_IMPORT_OK is False:
+        return None
+    try:
+        esc_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                               "escalation")
+        if esc_dir not in sys.path:
+            sys.path.insert(0, esc_dir)
+        import escalation_live  # noqa: F401
+        _ESCALATION_IMPORT_OK = True
+        return escalation_live
+    except Exception as e:  # pragma: no cover — defensive
+        _ESCALATION_IMPORT_ERR = str(e)
+        _ESCALATION_IMPORT_OK = False
+        logger.error("Failed to import escalation_live: %s", e)
+        return None
+
+
+# Event types accepted by /webhook/engagement. All others 400.
+_ACCEPTED_ENGAGEMENT_EVENTS = {
+    "email_reply",
+    "email_open",
+    "email_bounce",
+    "meeting_requested",
+    "meeting_request",
+    "pricing_request",
+    "demo_request",
+    "buying_signal",
+}
+
+
+@app.route("/webhook/engagement", methods=["POST"])
+def webhook_engagement():
+    """Append an Apollo engagement event to the escalation webhook inbox.
+
+    Expected body:
+        {
+            "event_type": "email_reply" | "meeting_requested" | ...,
+            "payload": {
+                "contact_id":     "<apollo_contact_id>",   # REQUIRED
+                "contact_name":   "Full Name",
+                "email":          "...",
+                "title":          "...",
+                "seniority":      "c_suite | vp | ...",
+                "role":           "cfo | ceo | head_sales | ...",
+                "industry":       "banking | fintech | ...",
+                "employee_count": 8000,
+                "company_page_id": "<notion_page_id>",
+                "contact_page_id": "<notion_page_id>",
+                "reply_intent":   "meeting_request | pricing_request | ...",
+                "reply_intent_confidence": 0.95,
+                "reply_received_at": "ISO 8601",
+                "replied":        true,
+                "email_open_count": 4,
+                "in_sequence":    true,
+                "sequence_name":  "SEQ_...",
+                "contact_channels": {"email": "...", "phone": "...", "whatsapp": "..."},
+                "contact_owner":  "Ragheed"
+            }
+        }
+
+    Event types are passed through to escalation_live which maps them to a
+    canonical `reply_intent`. `contact_id` is the only required field —
+    missing payloads are dropped at drain time.
+
+    Returns 202 on append (queued), 400 on validation failure, 503 if the
+    escalation module cannot be imported.
+    """
+    try:
+        request_body = request.get_data()
+        signature = request.headers.get("X-Webhook-Signature", "")
+        if signature and not verify_webhook_signature(request_body, signature):
+            logger.error("Invalid signature on /webhook/engagement")
+            return jsonify({"error": "Invalid signature"}), 401
+
+        body = request.get_json(silent=True) or {}
+        event_type = (body.get("event_type") or body.get("type") or "").strip()
+        payload = body.get("payload") or body.get("data") or {}
+
+        if not event_type:
+            return jsonify({"error": "event_type required"}), 400
+        if event_type not in _ACCEPTED_ENGAGEMENT_EVENTS:
+            return jsonify({
+                "error": f"unsupported event_type '{event_type}'",
+                "accepted": sorted(_ACCEPTED_ENGAGEMENT_EVENTS),
+            }), 400
+        if not isinstance(payload, dict):
+            return jsonify({"error": "payload must be an object"}), 400
+        if not payload.get("contact_id"):
+            return jsonify({"error": "payload.contact_id required"}), 400
+
+        esc = _lazy_import_escalation_live()
+        if esc is None:
+            return jsonify({
+                "error": "escalation module not available",
+                "detail": _ESCALATION_IMPORT_ERR,
+            }), 503
+
+        ok = esc.append_webhook_event(event_type, payload)
+        if not ok:
+            return jsonify({"error": "failed to append event"}), 500
+
+        logger.info("engagement event queued: %s for contact=%s",
+                    event_type, payload.get("contact_id"))
+        return jsonify({
+            "status": "queued",
+            "event_type": event_type,
+            "contact_id": payload.get("contact_id"),
+            "timestamp": datetime.now().isoformat(),
+        }), 202
+
+    except Exception as e:
+        logger.error("engagement webhook handler error: %s", e)
+        return jsonify({"error": str(e)}), 500
+
+
 @app.route("/reload", methods=["POST"])
 def reload_lookups():
     """Force reload in-memory lookups from Notion (useful after manual edits)."""

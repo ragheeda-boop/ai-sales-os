@@ -7,20 +7,23 @@ This is a production-grade Sales Operating System, not a hobby project.
 
 **System:** Apollo.io → Python Engine → Notion CRM → GitHub Actions → Odoo (future)
 **Owner:** Ragheed
-**Version:** 8.0 | April 2026 | **Activation-First Mode** — removed pre-outreach contact block (Decision #35), gate strict→audit, CPS min components 2→1 + sparse-data cap (Decision #36). Modular Architecture + Company-Centric Operating Model + Phase 3.5 Complete + Decision Layer v7.0 + Action Engine v3.0 (CPS-Driven) + Safe Execution Order + Stage Conflict Guards + Freshness Guard + Enrichment Layer v5.3 + Score Calibrator v1.5
+**Version:** 8.4 | April 2026 | **66 production scripts across 12 modules** (core 5, scoring 4, automation 8, governance 6, enrichment 5, meetings 3, monitoring 4, webhooks 2, prospecting 12, escalation 8, orchestration 4, learning 5). **Apollo Net-New Prospecting Engine v2.0** — `scripts/prospecting/` (12 files): signal-driven discovery + ICP/intent scoring + segment routing + Apollo Sequence enrollment for 20 KSA segments (5 industries × 4 roles). v2.0 hardened for true 400 emails/day: steady-state volume math (134 enrollments/day → 400 sends/day at day 11), per-mailbox capacity model with warm-up + health gates, append-only feedback log, adaptive segment reallocation, sequence validation + repair. Two new modes: `scale-execute` and `adaptive-execute`. Standalone module — does NOT touch main daily_sync pipeline. Prior: Channel Router v1.0 (Decision #39), Pipeline Orchestration Layer v1.0 (Decision #38), Activation-First Mode (Decision #35/#36), Decision Layer v7.0, Action Engine v3.0 (CPS-Driven), Safe Execution Order, Stage Conflict Guards, Freshness Guard, Enrichment Layer v5.3, Score Calibrator v1.5, Outcome Intelligence v2.0, Conversion Dashboard v1.0
 
 ---
 
 ## System Architecture
 
 ```
-Apollo.io (Data)  ──►  Python Engine (8 modules)  ──►  Notion (CRM Hub)  ──►  GitHub Actions (Daily + Weekly)
-  45,086 contacts         Core / Scoring /               7 Databases            7:00 AM KSA
-  15,407 companies        Automation / Governance /      HOT/WARM/COLD          2-job pipeline + weekly calibration
-                          Enrichment / Meetings /        Live Sales Dashboard   Sales_Dashboard_Accounts.html
-                          Monitoring / Webhooks          Primary/Supporting Owners + Company Priority Score
-                          (29 active + 1 admin-only)    Company Stage Machine + Decision Layer
+Apollo.io (Data)  ──►  Python Engine (12 modules, 66 scripts)  ──►  Notion (CRM Hub)  ──►  GitHub Actions (Daily + Weekly)
+  45,086 contacts         Core / Scoring /                         7 Databases            7:00 AM KSA
+  15,407 companies        Automation / Governance /                HOT/WARM/COLD          2-job pipeline + weekly calibration
+                          Enrichment / Meetings /                  Live Sales Dashboard   Sales_Dashboard_Accounts.html
+                          Monitoring / Webhooks /                  Primary/Supporting Owners + Company Priority Score
+                          Prospecting (net-new) / Escalation /     Company Stage Machine + Decision Layer + Orchestration
+                          Orchestration / Learning                 + HOT Escalation (SLA) + Revenue Memory + Operator Ctrl
+                          (65 production + 1 admin-only)
 Additional Pipelines: pipelines/muqawil/ (contractors) + pipelines/engineering_offices/ (ministry offices) + pipelines/file_sync/
+Net-New Pipeline: scripts/prospecting/ (standalone — Apollo search → score → sequence enrollment, NOT in main daily_sync)
 ```
 
 **Company-Centric Model (v5.0):** Company = Primary Entity. ONE task per company. ONE opportunity per company. Primary Owner = most contacts. Company Stage state machine: Prospect → Outreach → Engaged → Meeting → Opportunity → Customer → Churned → Archived.
@@ -43,61 +46,78 @@ AI Sales OS/
 │
 ├── dashboards/                  → Live dashboard reports (active + archived)
 │   ├── active/
-│   │   └── Sales_Dashboard_Accounts.html      → Account-based Sales Dashboard (auto-regenerated daily)
-│   └── archived/                              → Historical dashboards (8 HTML files)
+│   │   ├── Sales_Dashboard_Accounts.html         → Account-based Sales Dashboard (regen via dashboard_generator.py, manual/frozen)
+│   │   ├── Conversion_Dashboard.html             → Full funnel analytics (regen via conversion_dashboard.py, Job 2 Step 16)
+│   │   ├── AI_Sales_OS_MindMap_v8.0.html         → System Mind Map (interactive, v8.0)
+│   │   ├── Channel_Router_Architecture.html      → Channel Router v1.0 architecture diagram
+│   │   └── Pipeline_Orchestration_Architecture.html → Pipeline Orchestration Layer v1.0 diagram
+│   └── archived/                              → Historical dashboards (7 HTML files)
 │       ├── AI_Sales_OS_Live_Dashboard.html
 │       ├── AI_Sales_OS_MindMap.html
 │       ├── AI_Sales_OS_Test_Report.html
 │       ├── Companies_DB_Revenue_Engine_Analysis.html
 │       ├── Company_Centric_Enforcement_Plan.html
 │       ├── Full_System_Revenue_Engine_Analysis.html
-│       ├── Sales_Dashboard_Accounts_view.html
-│       └── تقرير_الاكتتابات_السعودية_2026.html
+│       └── Sales_Dashboard_Accounts_view.html
 │
-├── scripts/                     → Core application (21 active scripts + 1 new, 8 modules)
+├── scripts/                     → Core application (34 production scripts across 8 modules)
 │   │   NOTE: All logs write to their own module subdir (e.g. scripts/core/daily_sync.log,
 │   │         scripts/scoring/lead_score.log) — NEVER to the root or scripts/ root.
-│   ├── core/
-│   │   ├── constants.py              → Unified field names & thresholds (single source of truth)
-│   │   ├── notion_helpers.py         → Shared Notion API utilities
-│   │   ├── daily_sync.py             → Main sync engine v8.0 (3 modes + Activation-First contact filter + Company-Centric)
-│   │   ├── doc_sync_checker.py       → Documentation drift validator [v4.1]
-│   │   └── ai_sales_actions_parser.py → Parses Apollo AI Sales Actions typed_custom_field (Decision #26)
-│   ├── scoring/
-│   │   ├── lead_score.py             → Lead scoring engine v1.5 (writes Score + Tier + Sort Score)
-│   │   ├── score_calibrator.py       → Self-learning weight adjustment (weekly review-only)
-│   │   ├── action_ready_updater.py   → Computes Action Ready checkbox (5 conditions)
-│   │   └── company_priority_scorer.py → Company Priority Score (Decision Layer v7.0) — Decision Layer v7.0
-│   ├── automation/
-│   │   ├── auto_tasks.py             → Action Engine v2.0 — SLA-based company-centric task creator
-│   │   ├── auto_sequence.py          → Auto-enroll contacts in Apollo Sequences
-│   │   ├── outcome_tracker.py        → Task → Contact outcome loop (v1.0)
-│   │   └── lead_inbox_mover.py       → v0.2 — Move Qualified Lead Inbox → real Company+Contact records
-│   ├── governance/
-│   │   ├── ingestion_gate.py         → Ingestion gate — validates companies/contacts before entry [v6.0]
-│   │   ├── data_governor.py          → Data governance enforcer — audit + archive unqualified records [v6.1]
-│   │   ├── audit_ownership.py        → Audit ownership gaps across all Notion DBs
-│   │   └── full_reset_notion.py      → ⚠️ DANGER: Full Notion DB wipe — run only in dev/staging NEVER production
-│   ├── enrichment/
+│   ├── core/ (5)
+│   │   ├── constants.py                   → Unified field names & thresholds (single source of truth)
+│   │   ├── notion_helpers.py              → Shared Notion API utilities
+│   │   ├── daily_sync.py                  → Main sync engine v8.0 (3 modes + Activation-First contact filter + Company-Centric)
+│   │   ├── doc_sync_checker.py            → Documentation drift validator [v4.1]
+│   │   └── ai_sales_actions_parser.py     → Parses Apollo AI Sales Actions typed_custom_field (Decision #26)
+│   ├── scoring/ (4)
+│   │   ├── lead_score.py                  → Lead scoring engine v1.5 (writes Score + Tier + Sort Score)
+│   │   ├── score_calibrator.py            → Self-learning weight adjustment (weekly review-only)
+│   │   ├── action_ready_updater.py        → Computes Action Ready checkbox (5 conditions)
+│   │   └── company_priority_scorer.py     → Company Priority Score (Decision Layer v7.0 — CPS + Priority Tier + Best Contact + Next Action)
+│   ├── automation/ (5)
+│   │   ├── auto_tasks.py                  → Action Engine v3.0 — CPS-Driven company-centric task creator
+│   │   ├── auto_sequence.py               → Auto-enroll Action Ready contacts in Apollo Sequences (orchestration-gated)
+│   │   ├── outcome_tracker.py             → Task → Contact outcome loop (v2.0 — 6-outcome intelligence + Sales Outcome)
+│   │   ├── lead_inbox_mover.py            → v0.2 — Move Qualified Lead Inbox → real Company+Contact records
+│   │   └── channel_router.py              → v1.0 — 4-track classifier + WhatsApp/phone queue export for EO + Contractor contacts (manual)
+│   ├── governance/ (6)
+│   │   ├── ingestion_gate.py              → Ingestion gate — validates companies/contacts before entry [v6.0]
+│   │   ├── data_governor.py               → Data governance enforcer — audit + archive unqualified records [v6.1]
+│   │   ├── audit_ownership.py             → Audit ownership gaps across all Notion DBs
+│   │   ├── pipeline_orchestrator.py       → v1.0 — Source routing + conflict holds + 10 orchestration fields (Decision #38)
+│   │   ├── dedup_resolver.py              → Cross-pipeline duplicate scanner + canonical ownership recommendations (Decision #38)
+│   │   └── full_reset_notion.py           → ⚠️ DANGER: Full Notion DB wipe — run only in dev/staging NEVER production
+│   ├── enrichment/ (5)
 │   │   ├── job_postings_enricher.py       → Intent proxy from Apollo Job Postings
 │   │   ├── muhide_strategic_analysis.py   → AI engine — scores all companies vs MUHIDE ICP (Fit Score + Priority)
 │   │   ├── analytics_tracker.py           → Apollo Analytics → Notion engagement sync
-│   │   ├── ai_sales_actions_enricher.py   → Parses + writes Apollo AI Sales Actions sub-fields to Companies DB (now in pipeline v7.0)
+│   │   ├── ai_sales_actions_enricher.py   → Parses Apollo AI Sales Actions → writes sub-fields to Companies DB (Job 1 Step 2)
 │   │   └── reply_intelligence.py          → Reply Intelligence Engine — classifies replied contacts (Status/Reason/Probability/Action)
-│   ├── meetings/
-│   │   ├── meeting_tracker.py        → Meeting sync + Contact stage update [Phase 3.5]
-│   │   ├── meeting_analyzer.py       → AI meeting intelligence via Claude API [Phase 3.5]
-│   │   └── opportunity_manager.py    → Meetings → Opportunities + stale deal detection [Phase 3.5]
-│   ├── monitoring/
-│   │   ├── health_check.py           → Pipeline health validator
-│   │   ├── morning_brief.py          → Daily intelligence report generator
-│   │   └── dashboard_generator.py    → Pulls live Notion data → regenerates Sales_Dashboard_Accounts.html [v4.2]
-│   ├── webhooks/
-│   │   ├── webhook_server.py         → Apollo webhook receiver (logs → scripts/webhooks/logs/)
-│   │   └── verify_links.py           → Contact-company link verifier
-│   ├── .env                          → API credentials (NEVER commit)
-│   ├── .env.example                  → Credential template
-│   └── requirements.txt              → Python dependencies
+│   ├── meetings/ (3)
+│   │   ├── meeting_tracker.py             → Meeting sync + Contact stage update [Phase 3.5]
+│   │   ├── meeting_analyzer.py            → AI meeting intelligence via Claude API [Phase 3.5]
+│   │   └── opportunity_manager.py         → Meetings → Opportunities + stale deal detection [Phase 3.5]
+│   ├── monitoring/ (4)
+│   │   ├── health_check.py                → Pipeline health validator (reads stats JSON from all modules)
+│   │   ├── morning_brief.py               → Daily intelligence report generator (frozen v2.0, manual)
+│   │   ├── dashboard_generator.py         → Pulls Notion data → regenerates Sales_Dashboard_Accounts.html (frozen v2.0, manual)
+│   │   └── conversion_dashboard.py        → v1.0 — 8-stage funnel analytics + HTML (Job 2 Step 16)
+│   ├── webhooks/ (2)
+│   │   ├── webhook_server.py              → Apollo webhook receiver (logs → scripts/webhooks/logs/)
+│   │   └── verify_links.py                → Contact-company link verifier
+│   ├── prospecting/ (9) — Apollo Net-New Prospecting Engine v2.0 (STANDALONE, not in main pipeline)
+│   │   ├── apollo_prospecting_config.py   → All tunables: ICP weights, quotas, mailboxes, naming, v2.0 scale/adaptive knobs
+│   │   ├── apollo_signal_scorer.py        → Pure 4-layer scorer: HARD FILTERS / QUALITY / INTENT / PRIORITY
+│   │   ├── apollo_segment_router.py       → Pure: route(), plan_run_quotas(), enforce_quota() per segment
+│   │   ├── apollo_list_manager.py         → Apollo Contact Lists: ensure_list(), add_contacts_to_list()
+│   │   ├── apollo_sequence_mapper.py      → Apollo Sequences: map_sequence() + v2.0 validate_sequence/repair_sequence/verify_enrollment
+│   │   ├── apollo_volume_planner.py       → v2.0 — steady-state math (134/day → 400 sends/day), adaptive_reallocate()
+│   │   ├── apollo_mailbox_capacity.py     → v2.0 — per-mailbox caps, warm-up curve (30→150/day over 14d), health gates
+│   │   ├── apollo_feedback_tracker.py     → v2.0 — append-only event log, get_segment_stats(), get_mailbox_stats()
+│   │   └── apollo_net_new_engine.py       → Orchestrator: discover → score → dedup → route → quota → write. v2.0 scale-execute + adaptive-execute modes
+│   ├── .env                               → API credentials (NEVER commit)
+│   ├── .env.example                       → Credential template
+│   └── requirements.txt                   → Python dependencies
 │
 ├── pipelines/                   → Specialized data pipelines (separate from main workflow)
 │   ├── muqawil/                 → Contractors data pipeline (14,089 records, 80.7% completeness)
@@ -130,39 +150,53 @@ AI Sales OS/
 │   ├── imports/                 → Initial data import files (companies + contacts)
 │   ├── logs/                    → Sync run logs and runtime stats JSON
 │   ├── mapping/                 → Apollo↔Notion field mapping + setup tracker
-│   └── snapshots/               → Point-in-time JSON snapshots
+│   ├── snapshots/               → Point-in-time JSON snapshots
+│   ├── checkpoints/             → Backfill + long-run checkpoint state (resume-safe)
+│   ├── scenarios/               → Operating Layer v3.0 scenario memory (incident learning)
+│   ├── revenue_memory/          → Revenue Memory v1.0 — per-opportunity frozen snapshots (index.json + <opp_id>.json per closed deal, Decision #42)
+│   └── operator_state.json      → Operating Layer v3.0 state memory (health, maturity, budgets)
 │
 ├── docs/                        → Documentation
-│   ├── reports/                 → Generated reports
+│   ├── start_here/              → Canonical entrypoint docs (QUICK_START, SYSTEM_OVERVIEW, PROJECT_MAP)
+│   ├── reports/                 → Generated reports (v5/v6/v7/v8 audits + Arabic + strategic)
 │   │   ├── EXECUTION_PLAN_v3.2.docx → Master execution plan (phases 1–4)
 │   │   ├── AI_Sales_OS_Deep_Analysis.md → 12-section system analysis (v4.1)
 │   │   ├── AI_Sales_OS_Comprehensive_Audit.docx → Comprehensive audit report
 │   │   ├── AI_Sales_OS_Revenue_Gap_Analysis.docx → Revenue gap analysis
-│   │   ├── AI_Sales_OS_المرجع_الشامل_v5.1.docx → Arabic comprehensive reference document (all 16 sections)
-│   │   ├── AI_Sales_OS_Audit_CLAUDE_vs_Code_v5.1.docx → Forensic audit: CLAUDE.md vs actual code (40 findings)
-│   │   ├── MUHIDE_AI_Sales_OS_Strategic_Report.docx → Combined strategic report: AI Sales OS + MUHIDE market positioning
-│   │   └── AI_Sales_OS_دليل_التنفيذ_البرمجي.docx → Arabic developer implementation guide
+│   │   ├── AI_Sales_OS_Forensic_Pipeline_Audit_2026-04-13.docx → Forensic pipeline audit
+│   │   ├── AI_Sales_OS_Notion_Audit_v1.0.docx → Notion workspace audit
+│   │   ├── AI_Sales_OS_P1_Repair_Report_v6.3.docx → P1 repair report
+│   │   ├── AI_Sales_OS_Restructuring_Report_v6.0.docx → v6.0 modular restructuring
+│   │   ├── AI_Sales_OS_Revenue_Engine_Architecture_v6.docx → Revenue engine v6
+│   │   ├── AI_Sales_OS_Company_Centric_Redesign_v5.0.docx → Company-Centric v5.0 design
+│   │   ├── AI_Sales_OS_Execution_Engine_v1.0.docx → Execution Engine v1.0
+│   │   ├── AI_Sales_OS_v8_Activation_First_Report.docx → v8 Activation-First report
+│   │   ├── AI_Sales_OS_Agent_Skills_Architecture_v1.0.docx → Agent Skills architecture
+│   │   ├── AI_Sales_OS_Claude_Operating_Layer_v1.0.docx → Operating Layer v1.0 design
+│   │   ├── AI_Sales_OS_Semi_Autonomous_Operator_v2.0.docx → Semi-Autonomous Operator v2.0
+│   │   ├── AI_Sales_OS_Production_Operator_v3.0.docx → Production-Grade Operator v3.0 (current)
+│   │   ├── AI_Sales_OS_المراجعة_الشاملة_v6.0_أبريل_2026.docx → Arabic comprehensive review v6
+│   │   ├── AI_Sales_OS_المرجع_الشامل_v5.1.docx → Arabic comprehensive reference (v5.1)
+│   │   ├── AI_Sales_OS_دليل_التنفيذ_البرمجي.docx → Arabic developer implementation guide
+│   │   └── AI_Sales_Actions_Integration.md → AI Sales Actions integration spec
 │   ├── ops/                     → Operational reference docs (moved from root 2026-04-11)
-│   │   ├── MANUAL.md            → System operation manual
-│   │   ├── RUNBOOK.md           → Production runbook & incident response
-│   │   ├── COMMAND_MAP.md       → Quick command reference map
+│   │   ├── MANUAL.md            → System operation manual (v8.0)
+│   │   ├── RUNBOOK.md           → Production runbook & incident response (v8.0)
+│   │   ├── COMMAND_MAP.md       → Quick command reference map (v8.0)
 │   │   ├── V2_BLUEPRINT.md      → v2.0 Operator-First blueprint
 │   │   ├── FOLDER_REORG.md      → Folder reorganization planning doc
 │   │   └── Gate2_Outreach_Playbook.md → Gate #2 outreach execution playbook
 │   ├── notion-ops/              → Notion workspace setup and operator pages
-│   │   ├── lead_inbox/          → Lead Inbox page structure
-│   │   ├── today_page/          → اليوم page structure
-│   │   ├── sidebar.md           → Notion sidebar layout
-│   │   └── sidebar_live.md      → Live sidebar configuration
+│   │   └── v2/                  → v2.0 Operator-First layout (Lead Inbox, اليوم page)
 │   ├── architecture/            → Technical architecture documentation
-│   │   ├── System Architecture/ → Technical architecture + field mapping + assessment docs
-│   │   ├── MUHIDE_Brand_Identity_Guide.md → Brand guidelines
+│   │   ├── FIELD_MAPPING_RULES.md → Apollo↔Notion field mapping rules
+│   │   ├── TECHNICAL_REFERENCE.md → Technical reference
+│   │   ├── Meeting_Call_Intelligence_Architecture_Assessment.md → Phase 3.5 architecture
+│   │   ├── AI_Sales_OS_Sync_Architecture.html → Sync architecture (HTML)
+│   │   ├── PHASE_1_*.md         → Phase 1 audit + schema + checklist + reference
 │   │   └── GITHUB_SETUP_GUIDE.md → GitHub Actions setup instructions
-│   ├── setup/                   → Setup and migration guides
-│   │   ├── Phase 1 - Notion Setup/ → Notion database setup documentation
-│   │   ├── Phase 2 - Data Import/ → Data import strategy and guides
-│   │   └── Phase 3 - Apollo API Pull/ → Apollo API integration documentation
-│   └── muhide/                  → MUHIDE-specific documentation
+│   ├── setup/                   → Setup and migration guides (Phase 1–4)
+│   └── muhide/                  → MUHIDE-specific documentation + market analysis
 │
 ├── commands/                    → CLI command reference (6 shell scripts)
 │   ├── 00_README.md             → Command guide & recommended daily sequence
@@ -173,9 +207,10 @@ AI Sales OS/
 │   ├── 05_muqawil_pipeline.sh   → Muqawil contractors pipeline commands
 │   └── 06_engineering_offices.sh → Engineering offices pipeline commands
 │
-├── .claude/skills/              → 12 Claude Skills for AI Sales OS operations
-├── .github/workflows/           → daily_sync.yml (CI/CD — 2-job pipeline: Job1 Sync/Score + Job2 Action/Track + weekly calibration)
-├── archive/                     → Superseded scripts, old docs, old presentations
+├── .claude/skills/              → 21 Claude Skills (12 domain + 5 Operating Layer + 4 live connectors) — shared-sales-os-rules is the foundation
+├── .claude/workspace/           → Isolated workspace (evals/ + experiments/) — NOT in production skills
+├── .github/workflows/           → daily_sync.yml (CI/CD — 2-job pipeline: Job1 Sync/Score/Decide + Job2 Orchestrate/Act/Track + weekly calibration)
+├── archive/                     → Superseded scripts (v7_archived_scripts/), legacy docs, old presentations
 └── .gitignore
 ```
 
@@ -195,11 +230,14 @@ AI Sales OS/
 | `scoring/company_priority_scorer.py` | scoring | Company Priority Score (Decision Layer v7.0) — computes CPS + Priority Tier + Best Contact + Next Action per company | **ACTIVE (v7.0)** |
 | `automation/auto_tasks.py` | automation | Action Engine v3.0 — CPS-Driven: routes tasks by Priority Tier (P1→Urgent Call/Strategic Email, P2→Follow-up/Scheduled Call, P3→No task), AI Action Type variants, CPS+Priority Reason+AI Call Hook in description, targeted per-page fetch, legacy Lead Tier fallback | **ACTIVE (v3.0)** |
 | `automation/auto_sequence.py` | automation | Auto-enrolls Action Ready contacts into Apollo Sequences | **ACTIVE (v4.0)** |
-| `automation/outcome_tracker.py` | automation | Outcome Tracker v1.0 — closes Task → Contact loop: sets Contact Responded, Last Contacted, Meeting Booked. Filters auto-closed bulk tasks. Idempotent. Requires NOTION_DATABASE_ID_TASKS + NOTION_DATABASE_ID_CONTACTS (no hardcoded fallbacks). | **ACTIVE** |
+| `automation/outcome_tracker.py` | automation | Outcome Tracker **v2.0** — full 6-outcome intelligence: Meeting Scheduled/Interested/Follow-up Needed/No Response/Not Interested/Wrong Contact. Sets Contact Responded, Last Contacted, Meeting Booked, Replied, Outreach Status, Stage per outcome. Writes `Sales Outcome` (Won/In Progress/Lost) on task. DNC chain: Not Interested→Outreach=Do Not Contact; Wrong Contact→Stage=Archived. Guard rails prevent data regression. | **ACTIVE (v2.0)** |
 | `automation/lead_inbox_mover.py` | automation | **v0.2** — Moves Qualified leads from 📥 Lead Inbox into real Company + Contact records. Two modes: `backfill` (retroactive for already-Moved leads missing CRM refs) and `forward` (new Qualified leads). Dedup: Company by Domain → Name, Contact by Email. Writes CRM Company Ref, CRM Contact Ref, CRM Sync State, CRM Synced At back to Lead Inbox. Generic email domains excluded from domain dedup. Pipe-separated multi-person emails are stripped and flagged in Notes. | **ACTIVE (v0.2)** |
+| `automation/channel_router.py` | automation | **Channel Router v1.0** — 4-track classifier (A=Direct Reply, B=Interested, C=Stale Re-engage, D=Bad Data) for EO + Contractor contacts blocked from Apollo automation. Two modes: Mode A (create Notion task), Mode B (export WhatsApp/phone queue as JSON + CSV). Saudi phone normalization, bilingual message templates, contact-level task dedup, Notion writeback (Follow-up Track, Next Best Action, Next Action Due, Automation Eligible). Dry-run default (`--execute` required). Writes `last_channel_router_stats.json`. | **ACTIVE (v1.0)** |
 | `governance/ingestion_gate.py` | governance | Ingestion Gate v6.0 — validates companies (≥2 of 5 ICP criteria) and contacts (all 4 gates) before entry into Notion; prevents junk data at source | **ACTIVE (v6.0)** |
 | `governance/data_governor.py` | governance | Data Governor v6.1 — audits existing Notion records against ingestion gates, archives unqualified, enforces company-contact links and owner assignment, generates data quality report | **ACTIVE (v6.1)** |
 | `governance/audit_ownership.py` | governance | Audits ownership gaps across all 5 Notion DBs (Contacts, Companies, Tasks, Meetings, Opportunities) and reports unowned records | **ACTIVE** |
+| `governance/pipeline_orchestrator.py` | governance | **Pipeline Orchestrator v1.0 (Decision #38)** — Source routing + conflict holds. Cross-DB source inference (email/phone lookup + domain patterns + Apollo ID). Writes 10 orchestration fields (Pipeline Source, Source History, ICP Type, Primary Pipeline, Pipeline Priority, Routing Authority, Conflict Status, Preferred Channel, Execution Mode, Next Best Engine). Feeds the auto_tasks + auto_sequence orchestration guards. Writes `last_orchestration_stats.json`. | **ACTIVE (v1.0)** |
+| `governance/dedup_resolver.py` | governance | **Dedup Resolver v1.0 (Decision #38)** — Non-destructive cross-pipeline duplicate scanner. Identifies overlapping contacts/companies across Apollo / Engineering Offices / Contractors and recommends canonical ownership. Recommendations only, no writes. | **ACTIVE (v1.0)** |
 | `enrichment/job_postings_enricher.py` | enrichment | Intent proxy — uses Apollo Job Postings API for intent scoring | **ACTIVE (v4.0)** |
 | `enrichment/analytics_tracker.py` | enrichment | Apollo Analytics → Notion engagement sync | **ACTIVE (v4.0)** |
 | `enrichment/muhide_strategic_analysis.py` | enrichment | AI engine — scores all companies vs MUHIDE ICP (Fit Score + Priority) | **ACTIVE** |
@@ -209,6 +247,7 @@ AI Sales OS/
 | `monitoring/health_check.py` | monitoring | Post-pipeline health validator (checks stats files for anomalies) | **ACTIVE** |
 | `monitoring/morning_brief.py` | monitoring | Daily intelligence report (urgent calls, tasks, replies, stats) | **ACTIVE (v4.0)** |
 | `monitoring/dashboard_generator.py` | monitoring | Pulls live Notion Contacts + Companies data → aggregates by account → injects into Sales_Dashboard_Accounts.html via regex template injection | **ACTIVE (v4.2)** |
+| `monitoring/conversion_dashboard.py` | monitoring | **NEW v1.0** — Full conversion funnel: Task→Outcome→Meeting→Opportunity→Revenue. 8-stage funnel, owner perf, loss analysis, bottleneck ID. Writes `last_conversion_stats.json` + `dashboards/active/Conversion_Dashboard.html` | **ACTIVE (v1.0)** |
 | `webhooks/webhook_server.py` | webhooks | Apollo webhook receiver (logs → scripts/webhooks/logs/webhook_events.log) | **ACTIVE** |
 | `webhooks/verify_links.py` | webhooks | Contact-company link verifier | **ACTIVE** |
 | `core/ai_sales_actions_parser.py` | core | Parses Apollo AI Sales Actions typed_custom_field (Decision #26) — used by ai_sales_actions_enricher | **ACTIVE** |
@@ -419,6 +458,48 @@ python monitoring/health_check.py --strict     # exit 1 on any warning (not just
 
 ---
 
+## monitoring/conversion_dashboard.py — Conversion Dashboard (v1.0)
+
+Full-funnel revenue intelligence layer. Queries all 5 Notion databases and computes the complete conversion funnel from task execution through to closed revenue.
+
+### 8-Stage Funnel
+
+| Stage | Metric | Source |
+|-------|--------|--------|
+| 1. Tasks Created | Auto-sales tasks (Urgent Call / Follow-up / Strategic Email / Scheduled Call) | Tasks DB |
+| 2. Tasks Completed | Status = Completed | Tasks DB |
+| 3. Positive Outcomes | Meeting Scheduled + Interested | Tasks DB (Call Outcome) |
+| 4. Meetings Booked | Contact.Meeting Booked = True | Contacts DB |
+| 5. Meetings Held | Outcome ≠ No Show | Meetings DB |
+| 6. Opportunities Created | Total Opportunities | Opportunities DB |
+| 7. Active Opportunities | Stage = Discovery / Proposal / Negotiation | Opportunities DB |
+| 8. Closed Won | Stage = Closed Won | Opportunities DB |
+
+### Report Sections
+
+1. **Top Funnel** — task creation, completion rate, task types, overdue breakdown
+2. **Mid Funnel** — outcome distribution, reply rate, meeting show rate, positive rate
+3. **Bottom Funnel** — opportunities by stage, win rate, pipeline value, stale deals
+4. **Owner Performance** — per-owner table: tasks created, completion %, success rate, meetings
+5. **Loss Analysis** — Not Interested, Wrong Contact, No Response, Stale Deals, Closed Lost
+6. **Bottleneck Identification** — automatic detection of the single worst pass-through rate in the funnel
+
+### Outputs
+
+- `monitoring/last_conversion_stats.json` — structured JSON for health_check.py integration
+- `dashboards/active/Conversion_Dashboard.html` — standalone HTML with Chart.js funnel + donut + bar charts
+
+### Commands
+
+```bash
+python monitoring/conversion_dashboard.py                # full report (all time)
+python monitoring/conversion_dashboard.py --days 30      # last 30 days only
+python monitoring/conversion_dashboard.py --dry-run      # compute + print, no file writes
+python monitoring/conversion_dashboard.py --no-html      # skip HTML generation
+```
+
+---
+
 ## enrichment/job_postings_enricher.py — Intent Proxy (v4.0)
 
 Uses Apollo's Job Postings API as a proxy for Intent Score. Companies that are actively hiring in relevant roles = higher buying intent.
@@ -568,7 +649,9 @@ Key fields: Name, Email, Title, Seniority, Lead Score (number 0-100), Lead Tier 
 
 ### Tasks Database
 
-Key fields: Task Title (title), Priority (select: Critical/High/Medium/Low), Status (**status type** — NOT select — values: "Not Started"/"In Progress"/"Completed"), Due Date, Start Date, Task Type, Team, Contact (relation), Company (relation), Opportunity (relation), Context, Description, Expected Outcome, Auto Created (checkbox), Automation Type (select), Trigger Rule, Completed At, **Task Owner** (select: Ibrahim/Ragheed/Soha), **Owner Source** (select: Company Primary/Contact Owner/Manual), **Company Stage at Creation** (rich_text)
+Key fields: Task Title (title), Priority (select: Critical/High/Medium/Low), Status (**status type** — NOT select — values: "Not Started"/"In Progress"/"Completed"), Due Date, Start Date, Task Type, Team, Contact (relation), Company (relation), Opportunity (relation), Context, Description, Expected Outcome, Auto Created (checkbox), Automation Type (select), Trigger Rule, Completed At, **Task Owner** (select: Ibrahim/Ragheed/Soha), **Owner Source** (select: Company Primary/Contact Owner/Manual), **Company Stage at Creation** (rich_text), **Call Outcome** (select: Meeting Scheduled/Interested/Follow-up Needed/No Response/Not Interested/Wrong Contact — canonical values as of v2.0 2026-04-18; legacy values Connected/No Answer/Left Voicemail/Wrong Number/Callback Requested were migrated), **Sales Outcome** (select: Won/In Progress/Lost — NEW v2.0, computed by outcome_tracker.py from Call Outcome), **Outcome Notes** (rich_text)
+
+**IMPORTANT:** Tasks DB Status field is `status` type, not `select`. Use `{"status": {"name": "Not Started"}}` not `{"select": ...}`.
 
 **IMPORTANT:** Tasks DB Status field is `status` type, not `select`. Use `{"status": {"name": "Not Started"}}` not `{"select": ...}`.
 
@@ -620,54 +703,56 @@ Activities, Email Hub — used for execution workflow.
 
 ---
 
-## GitHub Actions Pipeline (v7.0 — Decision Layer + AI Sales Actions in Pipeline)
+## GitHub Actions Pipeline (v8.3 — Activation-First + Decision Layer + Pipeline Orchestration)
 
 **File:** `.github/workflows/daily_sync.yml`
 **Schedule:** Daily at 7:00 AM KSA (04:00 UTC)
-**Version:** 8.0 (Activation-First — Decision #35 + Decision #36. Gate strict→audit. CPS min components 2→1. Prior: Decision Layer v7.0 + AI Sales Actions + CPS-Driven Action Engine v3.0)
+**Version:** 8.3 (adds Pipeline Orchestrator step in Job 2. Carries forward: Activation-First — Decision #35 + #36, gate strict→audit, CPS min components 2→1, Decision Layer v7.0, AI Sales Actions in Job 1, CPS-Driven Action Engine v3.0, Conversion Dashboard in Job 2.)
+**Working directory:** `scripts/` (all Python invocations use module-relative paths)
 
 ### Why 2 Jobs?
 The pipeline was exceeding GitHub's 6-hour per-job limit. Splitting into 2 sequential jobs gives each its own 6-hour clock — total capacity: ~9 hours.
 
 ### Safe Execution Order (Decision #29)
-All signal-writing scripts (analytics_tracker, outcome_tracker, meeting_tracker, opportunity_manager) must run **before** `lead_score` + `action_ready_updater` so scoring reads fresh engagement and stage data, not yesterday's values.
+All signal-writing scripts (ai_sales_actions_enricher, analytics_tracker, outcome_tracker, meeting_tracker, opportunity_manager) must run **before** `lead_score` + `action_ready_updater` + `company_priority_scorer` so scoring and the decision layer read fresh engagement, AI, and stage data.
 
-### Job 1: `sync-and-score` — timeout 5h 50min (Sync → Signals → Decision → Score)
-1. Checkout repository
-2. Setup Python 3.11 with pip cache
-3. Install dependencies
-4. `python scripts/core/daily_sync.py --mode incremental --hours 26 --gate audit --enrich-mode missing` (sync + enrichment; **v8.0: gate=audit** (was strict), **Activation-First contact filter** — owner+email only, no prior outreach needed; fetches accounts, enriches missing firmographics via `organizations/enrich`, syncs to Notion; `compute_company_stage` guarded by `STAGE_TERMINAL` + `is_stage_regression`)
-5. `python scripts/enrichment/ai_sales_actions_enricher.py` (**NEW v7.0** — parses Apollo AI Sales Actions block → writes AI Priority, AI Fit, AI Tone, AI Call Hook to Companies DB, continue-on-error)
-6. `python scripts/enrichment/analytics_tracker.py --days 7` (writes `email_open_count`, Replied, Email Opened before scoring reads them, continue-on-error)
-7. `python scripts/automation/outcome_tracker.py --execute` (writes Contact Responded, Last Contacted, Meeting Booked, continue-on-error)
-8. `python scripts/meetings/meeting_tracker.py --days 7` (Company Stage → Meeting, guarded, continue-on-error)
-9. `python scripts/meetings/opportunity_manager.py` (Company Stage → Opportunity, guarded by `STAGE_TERMINAL` + `is_stage_regression`, continue-on-error)
-10. `python scripts/enrichment/job_postings_enricher.py --limit 50` (intent proxy, continue-on-error)
-11. `python scripts/scoring/lead_score.py` (recalculate scores — reads fresh signals from steps 6–10)
-12. `python scripts/scoring/action_ready_updater.py` (evaluate Action Ready)
-13. `python scripts/scoring/company_priority_scorer.py` (**NEW v7.0** — Decision Layer: compute CPS + Priority Tier + Best Contact + Next Action per company, continue-on-error)
-14. Upload sync stats as artifact → passed to Job 2 (expanded: analytics, outcome, meeting_tracker, opportunity_manager, ai_sales_actions_enricher, company_priority_scorer stats + logs all included so next-day freshness check works)
+### Job 1: `sync-and-score` — timeout 5h 50min (Sync → Signals → Score → Decide)
+1. Checkout repository + setup Python 3.11 with pip cache + install dependencies
+2. `python core/daily_sync.py --mode incremental --hours 26 --gate audit --enrich-mode missing` (sync + enrichment; **Activation-First contact filter** — owner+email only; `compute_company_stage` guarded by `STAGE_TERMINAL` + `is_stage_regression`)
+3. `python enrichment/ai_sales_actions_enricher.py --execute --limit 200` (parses Apollo AI Sales Actions block → writes AI Priority, AI Fit, AI Tone, AI Call Hook to Companies DB, continue-on-error)
+4. `python enrichment/analytics_tracker.py --days 7` (writes `email_open_count`, Replied, Email Opened before scoring reads them, continue-on-error)
+5. `python automation/outcome_tracker.py --execute` (v2.0 — 6-outcome intelligence + Sales Outcome + DNC/Wrong Contact chains, continue-on-error)
+6. `python meetings/meeting_tracker.py --days 7` (Company Stage → Meeting, guarded, continue-on-error)
+7. `python meetings/opportunity_manager.py` (Company Stage → Opportunity, guarded by `STAGE_TERMINAL` + `is_stage_regression`, continue-on-error)
+8. `python enrichment/job_postings_enricher.py --limit 50` (intent proxy, continue-on-error, gated by `run_lead_score` input)
+9. `python scoring/lead_score.py` (recalculate scores — reads fresh signals, gated by `run_lead_score`)
+10. `python scoring/action_ready_updater.py` (evaluate Action Ready, gated by `run_lead_score`)
+11. `python scoring/company_priority_scorer.py --execute --force` (Decision Layer v7.0: CPS + Priority Tier + Best Contact + Next Action, gated by `run_lead_score`)
+12. Upload sync stats as artifact `sync-stats-{run_number}` → consumed by Job 2 (retention 1 day — includes all module stats + logs + enrich_cache + ai_sales_actions_* files so next-day freshness check works)
 
-### Job 2: `action-and-track` — timeout 3h (Action → Sequence → Meet-AI → Health)
-1. Checkout + Python setup + Install dependencies
-2. Download sync stats from Job 1
-3. `python scripts/automation/auto_tasks.py` (create tasks for Action Ready contacts, continue-on-error)
-4. `python scripts/automation/auto_sequence.py --limit 50` (enroll contacts in sequences, continue-on-error)
-5. `python scripts/meetings/meeting_analyzer.py --limit 10` (AI meeting intelligence, non-blocking — does not feed scoring, requires ANTHROPIC_API_KEY)
-6. `python scripts/monitoring/health_check.py` (validate pipeline run)
-7. (Frozen Operator-First v2.0) `morning_brief`, `dashboard_generator`, dashboard commit — unchanged
-8. Upload all logs as artifacts (30-day retention)
-9. Notify on failure
+### Job 2: `action-and-track` — timeout 3h (Orchestrate → Act → Observe)
+1. Checkout + Python setup + install dependencies
+2. Download sync-stats artifact from Job 1 (continue-on-error)
+3. `python governance/pipeline_orchestrator.py --contacts-only --limit 500` (source routing + conflict holds — writes 10 orchestration fields; auto_tasks + auto_sequence orchestration guards rely on this; continue-on-error)
+4. `python automation/auto_tasks.py` (CPS-Driven task creation, orchestration-gated, gated by `run_action_engine`, continue-on-error)
+5. `python automation/auto_sequence.py --limit 50` (enroll contacts in sequences, orchestration-gated, gated by `run_sequences`, continue-on-error)
+6. `python meetings/meeting_analyzer.py --limit 10` (AI meeting intelligence — non-blocking, requires `ANTHROPIC_API_KEY`, `if: env.ANTHROPIC_API_KEY != ''`)
+7. `python monitoring/health_check.py` (validate pipeline run — reads stats files from Job 1 + Job 2)
+8. `python monitoring/conversion_dashboard.py --days 30` (8-stage funnel analytics → `dashboards/active/Conversion_Dashboard.html`, continue-on-error)
+9. Upload all logs + stats + Conversion_Dashboard.html as artifact `pipeline-logs-{run_number}` (30-day retention)
+10. Notify on failure
 
-**Updated in v7.0:** AI Sales Actions Enricher now runs in Job 1 Step 5 (before scoring). Company Priority Scorer now runs in Job 1 Step 13 (after Action Ready). Improved decision layer: AI signals feed scoring, scoring feeds decision layer.
+> **Not in the automated 2-job run:**
+> - `monitoring/morning_brief.py` — frozen v2.0 Operator-First, manual
+> - `monitoring/dashboard_generator.py` — frozen v2.0 Operator-First, manual (Sales_Dashboard_Accounts.html regenerated on demand)
+> - `automation/channel_router.py` — manual-only; operator runs when processing EO + Contractor contacts
+> - `governance/data_governor.py`, `governance/ingestion_gate.py`, `governance/dedup_resolver.py` — manual governance tools
 
-**Moved from Job 2 → Job 1:** analytics_tracker, outcome_tracker, meeting_tracker, opportunity_manager. **Removed from Job 2** (no longer run twice). meeting_analyzer stays in Job 2 because it's AI-only and does not feed scoring.
+**Weekly Job (Sundays):** `weekly-calibration` — runs `python scoring/score_calibrator.py --days 30 --export`. Review-only, no auto-apply. Uploads `calibration-{run_number}` artifact (90-day retention). Triggered by cron `0 4 * * 0` or `workflow_dispatch`.
 
-**Weekly Job (Sundays):** `python scripts/scoring/score_calibrator.py --days 30 --export` — runs after Job 2, review-only, no auto-apply.
+**Required Secrets:** `APOLLO_API_KEY`, `NOTION_API_KEY`, `NOTION_DATABASE_ID_CONTACTS`, `NOTION_DATABASE_ID_COMPANIES`, `NOTION_DATABASE_ID_TASKS`, `NOTION_DATABASE_ID_MEETINGS`, `NOTION_DATABASE_ID_OPPORTUNITIES`, `NOTION_DATABASE_ID_LEAD_INBOX`, `ANTHROPIC_API_KEY` (optional — Meeting Analyzer only)
 
-**Required Secrets:** `APOLLO_API_KEY`, `NOTION_API_KEY`, `NOTION_DATABASE_ID_CONTACTS`, `NOTION_DATABASE_ID_COMPANIES`, `NOTION_DATABASE_ID_TASKS`, `NOTION_DATABASE_ID_MEETINGS`, `NOTION_DATABASE_ID_OPPORTUNITIES`, `ANTHROPIC_API_KEY` (optional)
-
-**Manual trigger:** Available from GitHub UI with mode selection (incremental / backfill_week / backfill_month / full), enrichment mode (missing / all / force / skip), plus toggles for `run_lead_score`, `run_action_engine`, `run_sequences`.
+**Manual trigger:** Available from GitHub UI with mode selection (`incremental` / `backfill_week` / `backfill_month` / `full`), enrichment mode (`missing` / `all` / `force` / `skip`), plus toggles for `run_lead_score`, `run_action_engine`, `run_sequences`.
 
 **Cost:** Free. GitHub Actions free tier = 2,000 min/month. Daily run ≈ 30 min × 30 = 900 min/month.
 
@@ -775,26 +860,42 @@ Uses `muhide_analysis_checkpoint.json` to resume after interruptions. Requires `
 
 ---
 
-## automation/outcome_tracker.py — Task → Contact Outcome Loop (v1.0)
+## automation/outcome_tracker.py — Task → Contact Outcome Loop (v2.0)
 
-Closes the feedback loop between completed Tasks and their linked Contacts. For every real completed task (not auto-closed bulk tasks), it updates the contact record to reflect what actually happened.
+Closes the full feedback loop between completed Tasks and their linked Contacts. v2.0 adds full 6-outcome intelligence, Sales Outcome field, and downstream CRM updates for each outcome type.
 
-### What It Does
+### What It Does (v2.0 — 2026-04-18)
 
-For each completed task:
-1. **Contact Responded** → set to `True`
-2. **Last Contacted** → set to the task's `Completed At` date (falls back to `last_edited_time`)
-3. **Meeting Booked** → set to `True` if `Call Outcome = "Meeting Scheduled"`
+For each completed task, applies specific logic per `Call Outcome`:
+
+| Call Outcome | Contact Updates | Sales Outcome | Effect |
+|---|---|---|---|
+| `Meeting Scheduled` | Responded=True, Last Contacted, Meeting Booked=True, Replied=True, Outreach=Meeting Booked | In Progress | Strongest signal — all positive flags set |
+| `Interested` | Responded=True, Last Contacted, Replied=True, Outreach=Replied | In Progress | Positive — contact is engaged |
+| `Follow-up Needed` | Responded=True, Last Contacted | In Progress | Neutral positive — keep alive |
+| `No Response` | Last Contacted only | In Progress | Tried but no response — not lost |
+| `Not Interested` | Responded=True, Last Contacted, Outreach=Do Not Contact | **Lost** | Blocks all future automation for this contact |
+| `Wrong Contact` | Last Contacted, Stage=Archived | **Lost** | Data issue — archives bad contact |
+
+### Legacy Call Outcome Migration (applied 2026-04-18)
+
+Old values were migrated to canonical values: Connected→Interested, No Answer→No Response, Left Voicemail→No Response, Wrong Number→Wrong Contact, Callback Requested→Follow-up Needed.
+
+### Tasks DB — New Field: `Sales Outcome`
+
+`Sales Outcome` (select: Won / In Progress / Lost) was added to the Tasks DB on 2026-04-18. It reflects the business outcome of the task, distinct from the operational `Call Outcome`. Computed automatically by `outcome_tracker.py` from `Call Outcome`.
 
 ### Key Design Decisions
 
-- **Auto-closed filter** — skips tasks whose `Outcome Notes` contains the string `"auto-closed"` (set by `automation/cleanup_overdue_tasks.py`). This prevents bulk-closed legacy tasks from polluting contact records.
-- **Idempotent** — skips contacts that already have `Contact Responded = True` AND `Last Contacted` set, unless `--force` is passed.
-- **`Call Outcome` field** — meeting detection uses the `Call Outcome` select field (not keyword heuristics). This requires the sales rep to fill in the outcome field when completing a task.
-- **Explicit env var failure** — requires NOTION_API_KEY, NOTION_DATABASE_ID_TASKS, NOTION_DATABASE_ID_CONTACTS. Will raise EnvironmentError immediately if any is missing. No hardcoded fallback IDs.
-- **Log rotation** — uses RotatingFileHandler (5 MB per file, 3 backups) rather than timestamped per-run files to prevent unbounded log accumulation.
+- **Auto-closed filter** — skips tasks whose `Outcome Notes` contains `"auto-closed"`.
+- **Idempotent** — `No Response` skips if Last Contacted already set; all others skip if Contact Responded=True AND Last Contacted set. Use `--force` to reprocess.
+- **Guard rails** — never overwrites stronger data: doesn't downgrade Outreach Status away from OUTREACH_BLOCKED, doesn't overwrite Meeting Booked=True, doesn't regress Stage from terminal (Customer/Churned/Archived).
+- **DNC chain** — `Not Interested` → Outreach Status=Do Not Contact → next `action_ready_updater` run sets Action Ready=False → contact removed from all future auto_tasks/auto_sequence. No manual action needed.
+- **Wrong Contact chain** — Stage=Archived → `action_ready_updater` BLOCKED_STAGES now includes "archived" (v2.0 fix) → Action Ready=False → archived from automation.
+- **Explicit env var failure** — NOTION_API_KEY, NOTION_DATABASE_ID_TASKS, NOTION_DATABASE_ID_CONTACTS required. Fails loudly if missing.
+- **Log rotation** — RotatingFileHandler (5 MB, 3 backups).
 
-### Required Env Vars (all MANDATORY — no fallbacks)
+### Required Env Vars (all MANDATORY)
 
 ```
 NOTION_API_KEY
@@ -808,8 +909,8 @@ NOTION_DATABASE_ID_CONTACTS
 python automation/outcome_tracker.py                              # dry-run (safe, no writes)
 python automation/outcome_tracker.py --execute                    # apply changes
 python automation/outcome_tracker.py --execute --force            # re-process already-updated contacts
-python automation/outcome_tracker.py --execute --limit 20         # test with first 20 tasks
-python automation/outcome_tracker.py --execute --include-auto-closed  # include bulk-closed tasks too
+python automation/outcome_tracker.py --execute --limit 20         # test first 20 tasks
+python automation/outcome_tracker.py --execute --include-auto-closed  # include bulk-closed tasks
 ```
 
 **IMPORTANT:** Always run dry-run first to confirm counts before `--execute`.
@@ -1017,6 +1118,8 @@ See `pipelines/file_sync/00_START_HERE.md` for full setup and usage guide.
 
 31. **compute_company_stage N+1 GET Fix (v5.2 — 2026-04-12)** — `compute_company_stage()` previously fired one individual `notion_request("GET", /pages/{id})` per company inside the write loop to read the current stage for the conflict guard. After a large full sync (15K company creates + ownership + metrics writes), Notion aggressively rate-limited these GETs, causing the function to hang silently for 55+ minutes with zero progress output. **Fix:** extracted `_preload_company_stages()` helper that runs a single paginated Notion DB query (one scan, ~155 requests for 15K companies) before the loop and returns a `{page_id: stage}` dict. The loop now reads from this in-memory map — O(1) lookup, zero extra API calls. Progress logging added every 200 companies. All guard logic (terminal / regression / no-op) is unchanged. Net result: stage computation drops from 55+ minutes to ~3–5 minutes. No schema changes, no logic changes.
 
+37. **Outcome Intelligence Layer v2.0 (2026-04-18)** — `automation/outcome_tracker.py` upgraded from v1.0 (3-field update) to v2.0 (full 6-outcome intelligence). **Problem:** v1.0 only set Contact Responded, Last Contacted, and Meeting Booked, giving the system no way to distinguish success from failure from data errors. **Changes:** (a) **New `Sales Outcome` field** (select: Won/In Progress/Lost) added to Tasks DB — reflects business result of each task, distinct from operational `Call Outcome`. Computed automatically by outcome_tracker. (b) **Canonical `Call Outcome` values** — old values (Connected, No Answer, Left Voicemail, Wrong Number, Callback Requested) migrated to canonical set: Meeting Scheduled, Interested, Follow-up Needed, No Response, Not Interested, Wrong Contact. (c) **Per-outcome logic** — each outcome triggers specific CRM updates: Meeting Scheduled → Meeting Booked + Replied + Outreach=Meeting Booked; Interested → Replied + Outreach=Replied; Follow-up Needed → Responded only; No Response → Last Contacted only (never marks Responded); Not Interested → Outreach=Do Not Contact (DNC chain, blocks future automation); Wrong Contact → Stage=Archived (data issue chain). (d) **action_ready_updater.py fix** — BLOCKED_STAGES expanded to include "archived" (was only customer/churned). Wrong Contact contacts now correctly excluded from Action Engine. (e) **constants.py additions** — FIELD_CALL_OUTCOME, FIELD_SALES_OUTCOME, FIELD_OUTCOME_NOTES, CALL_OUTCOME_* constants, SALES_OUTCOME_* constants, CALL_OUTCOME_TO_SALES_OUTCOME mapping, LEGACY_CALL_OUTCOME_MAP, CALL_OUTCOME_CATEGORY, ARCHIVE_REASON_WRONG_CONTACT. **Data migration:** 12 existing tasks updated (5 Call Outcome migrated + 12 Sales Outcome backfilled). **DNC chain:** Not Interested → Outreach=Do Not Contact → action_ready_updater sets Action Ready=False → excluded from auto_tasks + auto_sequence. **Wrong Contact chain:** Stage=Archived → BLOCKED_STAGES includes archived → Action Ready=False. No manual cleanup needed after either outcome.
+
 32. **Enrichment Layer via organizations/enrich (v5.3 — 2026-04-13)** — Apollo's `accounts/search` endpoint returns account metadata (name, domain, Apollo ID, typed_custom_fields) but does NOT return firmographic data (industry, num_employees, annual_revenue, keywords, technologies). This caused 0% population for 5 critical company fields in Notion and degraded lead scoring (Size at 35% weight always defaulted to minimum 20/100; Industry Fit at 15% always defaulted to 30/100). **Fix:** Added `enrich_accounts_from_apollo()` function to `core/daily_sync.py` that calls Apollo's `GET /organizations/enrich?domain=X` endpoint per account AFTER `accounts/search` fetch and BEFORE `sync_companies()`. The enrichment response returns the full `organization` object with all firmographic fields. `_merge_enrichment_into_account()` maps enrichment fields to account dict keys (e.g., `estimated_num_employees` → `num_employees`, `technology_names` → `technologies`, `annual_revenue_printed` → `estimated_annual_revenue`), only filling fields that are currently empty. `format_company_from_api()` already maps all these fields correctly to Notion — no changes needed downstream. **Safety:** 30-day disk cache (`enrich_cache.json`) prevents redundant API calls. Per-account failure is non-fatal (logged and skipped). Rate-limited at 0.3s between requests + exponential backoff on 429/5xx. `--enrich-mode` CLI flag controls behavior: `missing` (default — only enrich accounts missing Industry/Employees/Revenue), `all` (all with domain), `force` (ignore cache), `skip` (disable). `--enrich-limit N` caps enrichment count per run. `--dry-run` logs what would be enriched without API calls. SyncStats extended with `enrichment_attempted/success/skipped/failed` counters. GitHub Actions workflow updated to v3.2 with `enrich_mode` manual trigger input. **Scoring impact:** Once firmographic data populates, `lead_score.py::employee_score()` will return actual scores (e.g., 100 for 23K employees vs. 20 default), and `industry_fit_score()` will match against `ICP_INDUSTRY_SCORES` (e.g., 90 for financial_services vs. 30 default). No code changes needed in `lead_score.py` — it already handles the data correctly; the fix was entirely on the data supply side.
 
 30. **Script-Relative Log Paths + Root Cleanup (v6.2 — 2026-04-11)** — All 21 Python scripts that used `logging.FileHandler("name.log")` with CWD-relative paths have been updated to use `os.path.join(os.path.dirname(os.path.abspath(__file__)), "name.log")`. This ensures logs always write to their module subdirectory (`scripts/core/daily_sync.log`, `scripts/scoring/lead_score.log`, etc.) regardless of where Python is invoked from. Previously logs would scatter to the project root when run locally or to `scripts/` root when run via GitHub Actions `working-directory: scripts`, creating mismatch with artifact upload paths. Additionally: (a) 11 empty root log artifacts deleted; (b) 5 scripts/ root log artifacts deleted; (c) 6 operational .md files moved from root to `docs/ops/`; (d) Arabic implementation guide `.docx` moved to `docs/reports/`; (e) `muqawil_pipeline/` and `muqawil_output/` merged into `pipelines/muqawil/output/`; (f) `notion/` directory moved to `docs/notion-ops/`; (g) LibreOffice lock files removed; (h) 7 previously undocumented scripts added to Active Scripts table; (i) `governance/full_reset_notion.py` flagged as ADMIN ONLY with danger warning. No schema changes, no logic changes, no import changes — only log path fix and structural cleanup.
@@ -1029,30 +1132,50 @@ See `pipelines/file_sync/00_START_HERE.md` for full setup and usage guide.
 
 36. **CPS Sparse-Data Handling (v8.0 — 2026-04-17)** — `CPS_MIN_COMPONENTS` reduced from 2 → 1 in `core/constants.py`. With pre-outreach data, most companies only have 1 populated CPS component (Firmographic Fit or Best Contact Score), because Engagement, AI Signal, and Momentum are all empty. The previous minimum of 2 caused ALL companies to return `P3 / insufficient data`, killing the entire Decision Layer → Action Engine pipeline. **Sparse-data cap added** in `company_priority_scorer.py`: when only 1 component is populated, CPS is capped at 65 (can reach P2 but not P1); when 2 components are populated, capped at 80. This prevents weight-redistribution inflation while still allowing companies to receive actionable priority tiers. **Expected impact:** Companies with strong firmographic fit (target industry + large size) will now score P2 (50-65 CPS), generating Follow-up tasks. Companies with strong firmographic fit AND a high-scoring contact will reach P1 (65-80), generating Urgent Call tasks.
 
----
+38. **Pipeline Orchestration Layer v1.0 (2026-04-18)** — Added a governance + routing layer to safely coordinate the three data pipelines (Apollo, Engineering Offices, Contractors) that feed the unified Notion CRM. **Problem:** With Decision #35 activating pre-outreach contacts, the main Apollo pipeline could inadvertently receive Engineering Offices contacts (75% personal Gmail, WhatsApp-first) and Contractor contacts (call-first). If auto_tasks or auto_sequence fired on these contacts, the wrong automation would execute. **Solution:** 10 new additive Notion fields on Companies + Contacts: `Pipeline Source`, `Source History` (append-only), `ICP Type`, `Primary Pipeline`, `Pipeline Priority`, `Routing Authority`, `Conflict Status`, `Preferred Channel`, `Execution Mode`, `Next Best Engine`. **New scripts:** `scripts/governance/pipeline_orchestrator.py` — deterministic source inference (cross-DB email/phone lookup + domain pattern matching + Apollo ID check); `scripts/governance/dedup_resolver.py` — non-destructive cross-pipeline duplicate scanner with canonical ownership recommendations. **Guards added:** `auto_tasks._is_orchestration_blocked()` and `auto_sequence._seq_orchestration_blocked()` — both skip contacts where Primary Pipeline ≠ Apollo, Routing Authority = Conflict-Hold, Execution Mode = Paused/Manual-Only, or Preferred Channel = WhatsApp. **Safety:** all guards are backwards-compatible — contacts with empty orchestration fields (before first orchestrator run) pass through unchanged. **Monitoring:** `health_check.check_orchestration_health()` added, reads `governance/last_orchestration_stats.json`. **New constants in `core/constants.py`:** `FIELD_PIPELINE_SOURCE` and 9 other orchestration field names, all canonical values, `PIPELINE_ROUTING_MAP`, `PERSONAL_EMAIL_DOMAINS`, `MINISTRY_DOMAIN_PATTERNS`, `EO_NOTION_DB_ID`, `MUQAWIL_NOTION_DB_ID`.
 
-## Module Architecture (v8.0 — Activation-First)
+39. **Channel Router v1.0 (2026-04-18)** — Built `scripts/automation/channel_router.py` as the execution engine for EO + Contractor contacts that are correctly blocked from Apollo-native automation by the Pipeline Orchestration Layer. **Problem:** After Decision #38, EO and Contractor contacts were no-ops — blocked from auto_tasks and auto_sequence but receiving no alternative outreach path. The system had visibility but no execution layer for these contacts. **Solution:** 4-track deterministic classifier with two execution modes. **Track logic (short-circuit):** A (Direct Reply) → D (Bad Data, checked before B/C) → B (Interested/positive signal) → C (Stale Re-engage, default). **Channel resolution:** EO contacts → WhatsApp (wa.me deep link with Saudi phone normalization) → Email fallback; Contractor contacts → Phone → Email fallback. **Mode A:** Creates a Notion task (Priority Call / WhatsApp Follow-up / Re-engagement / Data Recovery) with bilingual Arabic/English description and SLA Due Date. Contact-level dedup — one open task per contact per task type. **Mode B:** Exports two queue files (WhatsApp queue for EO, call queue for Contractors) as JSON + CSV for operator-driven outreach. **Writeback (both modes):** Updates contact fields: `Follow-up Track` (select A/B/C/D), `Next Best Action` (rich_text), `Next Action Due` (date), `Automation Eligible` (checkbox — false if Track D, true otherwise). **Safety:** `--execute` required for any writes; `--dry-run` is the default. All orchestration guards backwards-compatible (empty fields pass through). **New constants** added to `scripts/core/constants.py`: `FIELD_FOLLOWUP_TRACK`, `FIELD_NEXT_BEST_ACTION`, `FIELD_NEXT_ACTION_DUE`, `FIELD_AUTOMATION_ELIGIBLE`, `CR_TRACK_*` values, SLA hours per track, task types, bilingual `CR_MESSAGE_TEMPLATES` dict keyed by `(track, channel)`. **Monitoring:** `health_check.check_channel_router_health()` added, reads `automation/last_channel_router_stats.json`.
 
-All 22 active production scripts organized into 8 functional modules under `scripts/`. Each script writes logs to its own module subdirectory.
+40. **Apollo Net-New Prospecting Engine v2.0 (2026-04-19)** — Built `scripts/prospecting/` as a standalone module to generate *net-new* Apollo contacts (the main `daily_sync.py` only syncs the existing book of business, it does not search Apollo for new people). **Problem:** Post-Activation-First (Decision #35), the system could score and action pre-outreach contacts, but the inbound flow of new prospects into Apollo was still manual. No signal-driven discovery, no ICP filter, no enrollment into sequences. **Solution (v1.0):** 6-module pipeline — config / signal_scorer / segment_router / list_manager / sequence_mapper / net_new_engine — discovering net-new KSA decision-makers across 5 industries × 4 roles (20 segments), scoring them against a 7-component ICP+signal model, rejecting weak fits, enrolling only verified-email high-confidence contacts into deterministic per-segment Apollo Sequences (`SEQ_KSA_{Industry}_{Role}_3E_5D`). Owner fixed to Ragheed. Round-robin across 3 mailboxes. Persistent 60-day dedup memory. **v2.0 hardening (true 400 emails/day):** three new modules — `apollo_volume_planner.py` (steady-state math: 134 enrollments/day × 3 email steps = 402 sends/day at Day 11; adaptive segment reallocation with top-20%/bottom-20% logic and safety rails), `apollo_mailbox_capacity.py` (per-mailbox daily/hourly caps, 14-day warm-up curve 30→150/day, bounce 2%/3%/6% warn/throttle/pause + reply 5%/8% health gates), `apollo_feedback_tracker.py` (append-only `prospecting_events.jsonl`, on-demand aggregation for adaptive decisions). Two new modes: `scale-execute` (134/day with capacity enforcement) and `adaptive-execute` (same volume + per-segment performance-based rebalancing). `apollo_sequence_mapper.py` extended with `validate_sequence()`, `repair_sequence()`, `verify_enrollment()` guards — broken sequences cause segment-skip, not run-abort. `apollo_signal_scorer.py` refactored into 4-layer architecture (HARD FILTERS / QUALITY / INTENT / PRIORITY). **Integration with main AI Sales OS:** NONE — prospecting never writes to Notion. Once a contact is created in Apollo with `contact_owner_id = Ragheed`, the existing `daily_sync.py` incremental run picks them up on its next 7:00 AM KSA schedule (Activation-First filter from Decision #35 allows pre-outreach contacts through). Lead scoring in Notion stays driven by `lead_score.py` v1.5; prospecting's score is a different dimension used only for discovery-time selection. **Rollout plan (5 phases):** dry-run validation → safe-execute warm-up (25/day) → execute steady (150/day) → scale-execute (134/day → 400 sends/day, capacity-gated) → adaptive-execute (add per-segment rebalancing once ≥30 enrollments accumulated per segment). **Outputs:** `last_prospecting_stats.json` (overwritten every run, consumed by future `health_check` hook), `runs/run_<ts>.json` archives, `data/stats/prospecting/` (event log + segment/mailbox aggregates + warm-up state). **Safety invariants:** verified emails only, Saudi only, Ragheed-owner only, dedup 60-day retention, no sequence-overlap per contact, sequence validation at setup, mailbox capacity enforced before enrollment (scale/adaptive modes), adaptive change capped at `ADAPTIVE_MAX_CHANGE_PER_RUN = 100%` with `ADAPTIVE_SEGMENT_FLOOR` keeping every segment alive.
 
-| Module | Scripts | Domain |
-|--------|---------|--------|
-| `scripts/core/` | daily_sync.py, constants.py, notion_helpers.py, doc_sync_checker.py, ai_sales_actions_parser.py | Engine |
-| `scripts/scoring/` | lead_score.py, score_calibrator.py, action_ready_updater.py, company_priority_scorer.py | Intelligence + Decision |
-| `scripts/automation/` | auto_tasks.py, auto_sequence.py, outcome_tracker.py, lead_inbox_mover.py | Execution |
-| `scripts/governance/` | ingestion_gate.py, data_governor.py, audit_ownership.py, full_reset_notion.py ⚠️ | Quality |
-| `scripts/enrichment/` | job_postings_enricher.py, muhide_strategic_analysis.py, analytics_tracker.py, ai_sales_actions_enricher.py, reply_intelligence.py | Signals |
-| `scripts/meetings/` | meeting_tracker.py, meeting_analyzer.py, opportunity_manager.py | Revenue |
-| `scripts/monitoring/` | health_check.py, dashboard_generator.py, morning_brief.py | Observability |
-| `scripts/webhooks/` | webhook_server.py, verify_links.py | Integration |
+41. **Escalation Engine `--live` Mode + Webhook Bridge (2026-04-19)** — Wired the HOT Lead Escalation Layer (`scripts/escalation/`) into a real-time signal feed instead of file-only operation. **Problem:** Escalation v1.0 only consumed bundles from a pre-built JSON file via `--input` — there was no path from "Apollo just received a meeting request" to "HOT escalation task created within SLA." The detector, policy, router, and queue were all production-ready, but the engine had no live data source, defeating the entire point of an SLA-driven layer. **Solution:** New module `scripts/escalation/escalation_live.py` (~600 lines, 17/17 self-tests) acting as the bundle source: combines two streams — webhook inbox (append-only JSONL fed by Apollo events) + Notion HOT candidate scan (Contacts DB filtered by Replied/Meeting Booked/Email Open Count ≥ 2 with last_edited_time ≤ lookback). Public API: `append_webhook_event(event_type, payload)` (called by webhook server, O(1) durable append), `drain_webhook_inbox(since_minutes)` (reads inbox, splits into fresh/stale/future; archives both drained + stale to processed log; rewrites inbox with future-only), `fetch_notion_hot_candidates(since_minutes, limit)` (paginated query with descending sort + client-side cutoff for early exit), `build_live_bundles(since_minutes, *, include_webhooks=True, include_notion=True)` (combines streams, webhook-wins dedup on contact_id since webhook is fresher and carries explicit `reply_intent`). Returns `{bundles: [...], stats: {webhook_bundles, webhook_stale, notion_bundles, deduped_notion, total, lookback_minutes}}`. **Engine wiring:** `escalation_engine.py --live` removed the stub error and now calls `build_live_bundles()` then feeds into `run_escalation()`. New CLI flags: `--lookback-minutes N` (default `LIVE_DEFAULT_LOOKBACK_MINUTES=30`), `--no-webhooks` (skip drain, inbox preserved), `--no-notion` (skip Notion scan), `--notion-limit N` (default `LIVE_NOTION_FETCH_LIMIT=200`). `--live` and `--input` are mutually exclusive. Empty lookback window exits 0 cleanly. **Webhook bridge:** new `POST /webhook/engagement` endpoint in `scripts/webhooks/webhook_server.py` accepts `{event_type, payload}` body, validates against `_ACCEPTED_ENGAGEMENT_EVENTS = {email_reply, email_open, email_bounce, meeting_requested, meeting_request, pricing_request, demo_request, buying_signal}`, requires `payload.contact_id`, then calls `escalation_live.append_webhook_event()`. Returns 202 on append, 400 on validation, 503 if escalation module fails to import. Uses lazy import (sys.path injection on first call) so webhook server stays resilient even if escalation module breaks. Signature verification uses the same `verify_webhook_signature()` as the main `/webhook` route. **New constants in `escalation_config.py`:** `WEBHOOK_INBOX_FILE`, `WEBHOOK_INBOX_PROCESSED_FILE`, `LIVE_DEFAULT_LOOKBACK_MINUTES = 30`, `LIVE_NOTION_FETCH_LIMIT = 200`, `LIVE_NOTION_FIELDS` map (Notion property → bundle key for 14 fields incl. AI Reply Status/Action). **Intent mapping:** webhook event_type → canonical intent via `_WEBHOOK_INTENT_MAP` (meeting_requested/meeting_request → meeting_request; pricing_request/demo_request/buying_signal map directly). Notion path: `AI Reply Action` → `_ai_reply_action_to_intent()` free-text matcher → fallback to AI Reply Status → fallback to None (let engagement scoring carry the weight). **Stale-event handling:** events with `received_at < now - lookback` are archived (for audit) but NOT built into bundles — they would fail SLA anyway. Future events (`received_at > now + 1min`, defensive against clock skew) are kept in inbox for next run. **End-to-end verified:** synthetic webhook POST → `append_webhook_event` → inbox.jsonl write → `build_live_bundles` drain → `run_escalation` dry-run → 1 detection (H2) → 1 routed action → 1 meeting_acceleration_queued event. 17/17 escalation_live self-tests + 6/6 escalation_engine self-tests + py_compile clean on webhook_server. **Not yet wired:** scheduled run (cron `*/5 * * * *` calling `escalation_engine.py --live --execute --lookback-minutes 30` is the obvious next step but deliberately deferred — manual invocation only until first production validation). **Single-writer rules preserved:** webhook bridge never writes Notion directly; engine still emits Path 3 as `meeting_acceleration_queued` events for `meeting_tracker` to consume. No new Notion fields, no schema changes.
 
-**Status:** v8.0 deployed — Activation-First mode (Decision #35 + #36). 7 scripts archived. Company Priority Scorer as unified Decision Layer. GitHub Actions v8.0 with gate=audit.
+42. **Revenue Memory Layer v1.0 (2026-04-19)** — Seeded `data/revenue_memory/` as the append-only, per-opportunity frozen record of every Closed Won / Closed Lost deal. **Problem:** The Opportunities DB in Notion is live state — Stage, Deal Value, Blockers, and Next Action get overwritten as deals progress or re-sign. There was no durable record of *what actually happened at close*, which meant Pain Hypothesis calibration, Anti-ICP refinement, sequence ROI, and revenue dashboards all had to reconstruct history from volatile fields. **Solution:** New directory `data/revenue_memory/` with `README.md` (full schema spec), `index.json` (aggregate stats + opportunity list), and one `<stable_id>.json` per closed opportunity. New script `scripts/orchestration/revenue_memory_builder.py` (~650 lines, **15/15 self-tests pass**) queries the Opportunities DB filtered by `Stage status in [Closed Won, Closed Lost]`, fetches linked Company + Primary Contact pages, counts linked Meetings, and writes a deterministic snapshot per opp. **Snapshot shape:** 6 blocks — `opportunity` (id/name/stage/outcome/outcome_at/cycle_days/source), `financial` (deal_value/currency/ARR/contract_term), `company` (name/domain/industry/employees/country/revenue + MUHIDE Fit Score + CPS + Priority Tier pinned `_at_open`), `primary_contact` (name/title/seniority + `_infer_role` → cfo/ceo/head_sales/legal/vp_finance/c_suite/other), `stakeholders` (committee size + decision-maker flag + contact_names), `journey` (meetings_count/first_touch_at/sequence_used/trigger_event/blockers/notes), `outcome_analysis` (win_reason/loss_reason/muhide_angle/deal_health/risk_level/tags). **Index aggregation (rebuilt from disk on every run):** total/won/lost counts, total_won_value, avg_deal_value_won, avg_cycle_days (won & lost), `by_industry` + `by_role` splits, `loss_reasons_top` + `win_angles_top` tallies. **Stable ID precedence:** Opportunity ID custom field → page_id with hyphens stripped (allows human-readable filenames when populated). **CLI modes:** dry-run default (shows counts, zero disk writes), `--execute` (writes all closed snapshots + rebuilds index), `--limit N` (test mode), `--single <page_id>` (single-opp refresh), `--include-active` (adds Discovery/Proposal/Negotiation — sandbox/preview), `--no-meetings` (skip meeting counting for speed), `--self-test` (no Notion calls, 15 unit tests). **Safety invariants:** (1) dry-run default — `--execute` required for any disk writes, (2) **append-only semantics** — re-running the builder overwrites an opp's snapshot only if fields changed; historical outcome cannot be flipped, (3) **no Notion writes** — Revenue Memory is a downstream read-only consumer, (4) **per-opportunity failure is non-fatal** — logged and counted; run continues, (5) **deterministic** for the same Notion state — no randomness, no LLM calls at snapshot time, (6) **index is rebuilt from scratch** on every run from per-opp files on disk — never accumulated in-place, so deletions propagate. **Consumer plan:** Pain Hypothesis calibration ("we won 3 banking CFOs via the `control` angle"), Anti-ICP refinement (loss reasons aggregated by industry/size/role feed back into ICP scorecard), sequence ROI (which sequences closed which kinds of deals), revenue dashboards (historical win-rate by segment), executive briefs (quarterly win totals + avg cycle). **Not yet wired:** no scheduled run — populate manually after first material deal closes, or retroactively once ≥5 closed opportunities exist in Notion. Stats file `orchestration/last_revenue_memory_stats.json` overwritten per run. **Fields marked `_at_open`** (muhide_fit_score, cps_at_open, priority_tier_at_open) are currently pulled from Companies DB state at snapshot time — historical values prior to Revenue Memory existing will not improve retroactively without a dedicated migration.
+
+43. **Operator Control Layer v1.0 (2026-04-19)** — Built the human-in-the-loop control plane on top of the feedback + decision activation system. **Problem:** After Decisions #28–#33, the learning loop became increasingly autonomous — `feedback_aggregator` → `feedback_applier` → `proof_library.performance` + `pain_confidence` writes → `message_composer` + `volume_planner` reads. By design, "the system decides." But with no operator surface, every wrong call (a demoted proof that's actually winning, a pain source mis-classified as low-confidence, an over-aggressive segment expansion) required either editing JSON files by hand or waiting another aggregation window for the math to self-correct. There was also no kill-switch on `feedback_applier --apply`, no way to lock a known-good proof against mutation, and no concept of a "safe mode" for high-stakes weeks. Goal: *"Move from 'system decides' to 'system decides under human control.'"* **Solution — minimal additions only, no new heavy modules:** (a) Single state file `data/learning/operator_overrides.json` with three override surfaces — `segments` (force_state: enabled/disabled/locked), `proofs` (locked + force_status: promoted/demoted/disabled/neutral), `pain_sources` (force_state: enabled/blocked) — plus top-level `execution_mode` and `approval` blocks. (b) Single new module `scripts/learning/operator_controls.py` (~1066 lines, 17 public API functions + CLI) is the sole writer to the overrides file. Public surfaces: `segment_override(action, segment_id, ...)`, `proof_override(action, proof_id, ...)` where action is a verb (lock/unlock/promote/demote/disable/neutral/clear), `pain_override(action, source_id)`, `set_mode(mode)`, `set_approval_required/grant_approval/consume_approval/is_approval_fresh`, plus query helpers `segment_force_state`, `proof_force_status`, `proof_is_locked`, `pain_force_state`, `execution_mode`, `mode_delta_multiplier`, `filter_decision_actions`, `status_report`. (c) Three consumer patches — `feedback_applier.py` (override filter on segments/proofs/pain + mode multiplier on `MAX_DELTA_PER_RUN` + approval gate that auto-downgrades `--apply` to `dry-run-approval-blocked` when approval required and not fresh; consumes approval after successful gated apply), `feedback_reporter.py` (renders OPERATOR OVERRIDES section in summary.txt + adds `operator_overrides` snapshot to index dict), `message_composer.py` (proof scoring honours `force_status` with `_perf_adjust` of +30 promoted / -50 demoted, `_usable` skips disabled, pain resolution honours force-enable/block via `_pain_source_allowed`, force-enable bypasses `PAIN_CONFIDENCE_MIN_THRESHOLD`). **Execution mode → multiplier on `MAX_DELTA_PER_RUN`:** `safe = 0.5x` (effective cap 0.05), `normal = 1.0x` (default cap 0.10), `aggressive = 2.0x` (effective cap 0.20). Multiplier applies to the per-run weight ceiling on proof.performance + pain_confidence writes only — does NOT change task creation caps or sequence enrollment volumes. **Approval gate pattern:** `set_approval_required(True)` flips a boolean; `grant_approval(ttl_hours=24)` writes `approved_at` + `expires_at`. `feedback_applier --apply` checks `is_approval_fresh()` — if False, mode becomes `"dry-run-approval-blocked"` and ALL writes are suppressed (proofs_applied=0, pain_applied=0). On successful gated apply, `consume_approval()` clears `expires_at` so the NEXT run requires re-approval. **Locked proofs:** `proof.locked=True` skips both promotion and demotion writes from feedback_applier — the proof's `performance` block stays exactly as the operator left it, even if the aggregator says it should change. Plan still appears in audit (skipped, not silenced) with `notes='operator-locked: proof_library.performance left untouched'`. **Composer dominance preserved:** firmographic fit scoring (max 215 points: industry 100 + role 60 + angle 40 + country 10 + size 5) remains dominant; operator promote +30 boosts a marginal proof, demote -50 deprioritises but doesn't ban. Only `disable` is absolute (proof never selected). **Graceful degradation:** all three consumers wrap the import as `try: import operator_controls as _opctl except: _opctl = None` — if the operator_controls module is missing or broken, the system reverts to pre-#43 behaviour (no overrides applied, no mode multiplier, no approval gate). No hard runtime dependency. **Audit shape:** `feedback_applier` audit gains a top-level `operator_overrides` block (execution_mode, mode_delta_multiplier, effective_max_delta, approval, segments, proofs, pain_sources lists) AND a `decision_actions.operator_overrides_applied` block (segments_force_enabled/disabled/locked, proofs_force_promoted/demoted/disabled/neutral/locked, pain_force_enabled/blocked, execution_mode, approval). **Reporter visibility:** OPERATOR OVERRIDES section appears in summary.txt only when at least one override exists OR mode != normal OR approval state is non-default; suppressed otherwise to avoid noise on clean runs. Index dict gains `operator_overrides: {source_path, updated_at, updated_by, execution_mode, approval, counts: {segments, proofs, proofs_locked, pain_sources}}`. **End-to-end smoke test:** `operator_control_layer_e2e_smoke.py` (~600 lines, 6 phases, all green): Phase 1 populates overrides via API (3 segments, 4 proofs, 2 pain sources, aggressive mode, approval required), Phase 2 verifies blocked --apply yields `mode='dry-run-approval-blocked'` with 0 writes + full audit block, Phase 3 grants approval and verifies successful apply with consumption (expires_at cleared on disk), Phase 4 verifies reporter section + index snapshot, Phase 4b verifies suppression on empty overrides, Phase 5 verifies composer respects disable/promote/demote/force-enable across 4 sub-scenarios. **Single-writer invariants preserved:** operator_controls.py is the sole writer to operator_overrides.json (atomic-ish write with backup); feedback_applier still owns proof_library.performance + pain_confidence; composer still owns its caches (with explicit `reset_operator_overrides_cache()` + `reset_pain_confidence_cache()` public helpers for test injection). **Not yet wired:** no scheduled cron — operator_controls.py is invoked manually via CLI (`python operator_controls.py promote PP-002`, `... approve --ttl 24`, etc.). No Notion UI surface — overrides are ops-engineer-only. No revocation timeline on `lock` (manual `unlock` required). **Decision rationale:** every other layer in AI Sales OS already has a kill-switch (sync has `--dry-run`, scoring has `--force`, action engine has `--limit`, sequence enrollment has tier+sender filters). The learning loop was the only loop without one. Operator Control Layer makes the autonomous learning loop *governable* without making it *manual*.
 
 ---
 
-## Claude Skills (12 Production Skills)
+## Module Architecture (v8.4 — Apollo Net-New Prospecting Engine v2.0)
 
-AI Sales OS has 12 specialized Claude Skills in `.claude/skills/`. These are production-grade, evaluated at **100% pass rate** (vs 61.1% without skills).
+All 66 active production scripts organized into 12 functional modules under `scripts/`. Each script writes logs to its own module subdirectory.
+
+| Module | Scripts (count) | Domain |
+|--------|-----------------|--------|
+| `scripts/core/` (5) | daily_sync.py, constants.py, notion_helpers.py, doc_sync_checker.py, ai_sales_actions_parser.py | Engine |
+| `scripts/scoring/` (4) | lead_score.py, score_calibrator.py, action_ready_updater.py, company_priority_scorer.py | Intelligence + Decision |
+| `scripts/automation/` (8) | auto_tasks.py, auto_sequence.py, outcome_tracker.py, lead_inbox_mover.py, channel_router.py, message_composer.py, pain_hypothesis_store.py, _arabic_scope_smoke.py | Execution + Composer |
+| `scripts/governance/` (6) | ingestion_gate.py, data_governor.py, audit_ownership.py, pipeline_orchestrator.py, dedup_resolver.py, full_reset_notion.py ⚠️ | Quality + Orchestration |
+| `scripts/enrichment/` (5) | job_postings_enricher.py, muhide_strategic_analysis.py, analytics_tracker.py, ai_sales_actions_enricher.py, reply_intelligence.py | Signals |
+| `scripts/meetings/` (3) | meeting_tracker.py, meeting_analyzer.py, opportunity_manager.py | Revenue |
+| `scripts/monitoring/` (4) | health_check.py, dashboard_generator.py, morning_brief.py, conversion_dashboard.py | Observability |
+| `scripts/webhooks/` (2) | webhook_server.py, verify_links.py | Integration |
+| `scripts/prospecting/` (12) | apollo_prospecting_config.py, apollo_signal_scorer.py, apollo_segment_router.py, apollo_list_manager.py, apollo_sequence_mapper.py, apollo_volume_planner.py, apollo_mailbox_capacity.py, apollo_feedback_tracker.py, apollo_net_new_engine.py, apollo_ab_tester.py, apollo_intent_classifier.py, apollo_message_optimizer.py | **Net-New Acquisition (v2.0)** — standalone, not in main daily_sync pipeline |
+| `scripts/escalation/` (8) | escalation_config.py, hot_lead_detector.py, escalation_policy.py, escalation_router.py, escalation_queue.py, escalation_stats.py, escalation_live.py, escalation_engine.py | **HOT Lead Escalation Layer (v1.0)** — H1/H2/H3 SLA escalation with `--live` webhook+Notion ingestion (Decision #41). Standalone, manual + webhook-driven. |
+| `scripts/orchestration/` (4) | daily_ops.py, trigger_pack_generator.py, muhide_pain_hypothesis.py, revenue_memory_builder.py | **Intelligence Layer (Phase 7)** — daily ops orchestrator, account trigger packs, MUHIDE pain hypothesis, revenue memory snapshots (Decision #42). Standalone, manual run. |
+| `scripts/learning/` (5) | composition_ledger.py, feedback_aggregator.py, feedback_applier.py, feedback_reporter.py, operator_controls.py | **Feedback + Decision Activation Layer (Decision #43)** — append-only composition ledger, per-cell/proof/pain aggregation, apply-gated proof/pain writes, summary+index reporting, operator overrides (locks, force promote/demote, execution mode, approval gate). Standalone, review-gated. |
+
+**Claude Operating Layer (v3.0 — Production-Grade Operator):** 5 orchestration skills in `.claude/skills/` provide production-grade semi-autonomous operation. Upgraded from v2.0 (diagnose + decide + act within limits) to v3.0 (hardened governance + scenario memory + adaptive budgets + auto-fix boundaries). System entrypoint (`ai-sales-os-entry`) gates all requests with hard guardrails (G1-G10), hard caps (tasks 150/seq 100/enrich 500), burst protection (2x avg for normal, 1.5x for mature systems), same-day dedup, and time-of-day guards. Three fix boundaries: AUTO-FIX (read-only/idempotent), SAFE-AUTO-FIX (writes within budget, reversible), ESCALATE-ONLY (irreversible/high-risk). Data-maturity awareness adapts rule evaluation across learning (<7 runs), calibrating (7-30 runs), and mature (30+) phases. Scenario memory (`data/scenarios/`) logs resolved anomalies for pattern matching on future incidents. Revenue-linked budget adjustments respond to business outcomes. Workspace/evals isolated in `.claude/workspace/` (separated from production skills).
+
+**Status:** v8.4 deployed — Apollo Net-New Prospecting Engine v2.0 (Decision #40): 9-file standalone module for signal-driven net-new Apollo contact discovery + scoring + sequence enrollment, hardened for true 400 emails/day with steady-state volume math, per-mailbox capacity model, adaptive segment reallocation, sequence validation. Two new modes: scale-execute + adaptive-execute. Does NOT touch main daily_sync pipeline. Prior: Channel Router v1.0 (Decision #39), Pipeline Orchestration Layer v1.0 (Decision #38), Activation-First mode (Decision #35 + #36). 7 scripts archived. Company Priority Scorer as unified Decision Layer. GitHub Actions v8.0 with gate=audit. Claude Operating Layer v3.0 active (Production-Grade Operator with 5 orchestration skills: entrypoint + orchestrator + activation-controller + diagnostics + observability).
+
+---
+
+## Claude Skills (17 Production Skills)
+
+AI Sales OS has 17 specialized Claude Skills in `.claude/skills/` — 12 domain skills + 5 Operating Layer skills (entrypoint + orchestrator + activation-controller + diagnostics + observability). Domain skills are production-grade, evaluated at **100% pass rate** (vs 61.1% without skills).
+
+### Domain Skills (12)
 
 | Skill | Purpose |
 |-------|---------|
@@ -1069,7 +1192,37 @@ AI Sales OS has 12 specialized Claude Skills in `.claude/skills/`. These are pro
 | `apollo-sequence-builder` | Create outbound sales sequences, email copy, LinkedIn messages |
 | `exec-brief-writer` | Write executive summaries, status updates, business cases |
 
-**Eval Benchmark:** `Skills_Eval_Review.html` — interactive viewer with side-by-side comparisons
+### Claude Operating Layer (5 — v3.0 Production-Grade Operator)
+
+| Skill | Module | Purpose |
+|-------|--------|---------|
+| `ai-sales-os-entry` | orchestration | **System entrypoint** — request classification, governance enforcement, routing, hard guardrails (G1-G10), hard caps, burst protection, same-day dedup |
+| `pipeline-orchestrator` | orchestration | Semi-Autonomous Operator — 3 modes (Advisory/Safe Operator/Manual Override), daily loop v3.0 (6 steps incl. verification), 10 execution governance rules, scenario logging |
+| `activation-controller` | orchestration | Budget manager — 3 tiers (starter/standard/full), hard caps (tasks 150/seq 100/enrich 500), burst protection (2x/1.5x avg), revenue-linked adjustments |
+| `flow-diagnostics-engine` | orchestration | Auto-resolving diagnostics — 7-layer protocol, fix_boundary output (AUTO-FIX/SAFE-AUTO-FIX/ESCALATE-ONLY), scenario memory integration |
+| `system-observability` | orchestration | State memory + metrics — operator_state.json, health scoring, executable rule response chains (R1-R20), data-maturity awareness (learning/calibrating/mature) |
+
+**Operating Layer Architecture (v3.0 — Production-Grade):**
+```
+ai-sales-os-entry (System Entrypoint — v3.0)
+    ├── Request Classification → Governance Gate → Routing
+    │
+    └── pipeline-orchestrator (Semi-Autonomous Operator)
+        ├── 3 Modes: Advisory | Safe Operator | Manual Override
+        ├── activation-controller (budgets + hard caps + burst protection + revenue-linked)
+        ├── flow-diagnostics-engine (auto-diagnose + fix boundaries + scenario memory)
+        └── system-observability (state memory + maturity-aware rules + executable responses)
+
+State Memory:    data/operator_state.json
+Scenario Memory: data/scenarios/*.json (incident learning)
+Workspace:       .claude/workspace/ (evals + experiments — isolated)
+Budget Tiers:    Starter → Standard → Full (auto-ramp on healthy streak)
+Hard Caps:       Tasks 150/day | Sequences 100/day | Enrichments 500/day
+Guardrails:      G1-G10 (never overridable)
+Fix Boundaries:  AUTO-FIX | SAFE-AUTO-FIX | ESCALATE-ONLY
+```
+
+**Eval Benchmark:** `.claude/workspace/evals/` — eval results with side-by-side comparisons
 
 ---
 
@@ -1082,7 +1235,7 @@ Every feature classified by its actual implementation status.
 | Apollo → Notion Sync | scripts/core/daily_sync.py v5.3 | All fields | Job1 Step 1 | ✅ Active |
 | Company Enrichment | scripts/core/daily_sync.py v5.3 (enrich layer) | Industry, Employees, Annual Revenue, Keywords, Technologies, Revenue Range, Short Description | Job1 Step 1 (integrated) | ✅ Active (v5.3) |
 | Engagement Sync | scripts/enrichment/analytics_tracker.py | Replied, Email Opened | Job1 Step 6 | ✅ Active |
-| Outcome Loop | scripts/automation/outcome_tracker.py | Contact Responded, Last Contacted | Job1 Step 7 | ✅ Active |
+| Outcome Loop | scripts/automation/outcome_tracker.py v2.0 | Contact Responded, Last Contacted, Meeting Booked, Replied, Outreach Status, Stage, Sales Outcome (task) | Job1 Step 7 | ✅ Active (v2.0) |
 | Meeting Sync | scripts/meetings/meeting_tracker.py | Meeting Booked, Company Stage | Job1 Step 8 | ✅ Active |
 | Meeting → Opportunity | scripts/meetings/opportunity_manager.py | Opportunity, Company Stage | Job1 Step 9 | ✅ Active |
 | AI Sales Actions Parsing (pipeline) | scripts/enrichment/ai_sales_actions_enricher.py | AI Priority, AI Fit, AI Tone, AI Call Hook | Job1 Step 5 | ✅ Active (v7.0) |
@@ -1090,23 +1243,34 @@ Every feature classified by its actual implementation status.
 | Lead Scoring v1.5 | scripts/scoring/lead_score.py | Lead Score, Lead Tier, Sort Score | Job1 Step 11 | ✅ Active |
 | Action Ready Eval | scripts/scoring/action_ready_updater.py | Action Ready checkbox | Job1 Step 12 | ✅ Active |
 | Company Priority Score (Decision Layer) | scripts/scoring/company_priority_scorer.py | CPS, Priority Tier, Best Contact, Next Action, Action Owner, Action SLA | Job1 Step 13 | ✅ Active (v7.0) |
-| P1 Task (Urgent Call / Strategic Email) | scripts/automation/auto_tasks.py v3.0 | Task Type = "Urgent Call" or "Strategic Email" | Job2 Step 1 | ✅ Active (v3.0 CPS-Driven) |
-| P2 Task (Follow-up / Scheduled Call) | scripts/automation/auto_tasks.py v3.0 | Task Type = "Follow-up" or "Scheduled Call" | Job2 Step 1 | ✅ Active (v3.0 CPS-Driven) |
-| Apollo Sequence Enrollment | scripts/automation/auto_sequence.py | Outreach Status = "In Sequence" | Job2 Step 2 | ✅ Active |
-| Meeting AI Analysis | scripts/meetings/meeting_analyzer.py | Key Takeaways, Next Steps | Job2 Step 3 | ✅ Active (needs ANTHROPIC_API_KEY) |
-| Health Check | scripts/monitoring/health_check.py | — (stdout only) | Job2 Step 4 | ✅ Active |
-| Morning Brief | scripts/monitoring/morning_brief.py | — (file output) | Job2 Step 5 (frozen v2.0) | ✅ Active |
-| Dashboard | scripts/monitoring/dashboard_generator.py | dashboards/active/Sales_Dashboard_Accounts.html | Job2 Step 6 (frozen v2.0) | ✅ Active |
+| Pipeline Orchestrator | scripts/governance/pipeline_orchestrator.py | Pipeline Source, Primary Pipeline, Routing Authority, Conflict Status, Preferred Channel, Execution Mode | Job2 Step 2 | ✅ Active (v1.0) |
+| P1 Task (Urgent Call / Strategic Email) | scripts/automation/auto_tasks.py v3.0 | Task Type = "Urgent Call" or "Strategic Email" | Job2 Step 3 | ✅ Active (v3.0 CPS-Driven) |
+| P2 Task (Follow-up / Scheduled Call) | scripts/automation/auto_tasks.py v3.0 | Task Type = "Follow-up" or "Scheduled Call" | Job2 Step 3 | ✅ Active (v3.0 CPS-Driven) |
+| Apollo Sequence Enrollment | scripts/automation/auto_sequence.py | Outreach Status = "In Sequence" | Job2 Step 4 | ✅ Active |
+| Meeting AI Analysis | scripts/meetings/meeting_analyzer.py | Key Takeaways, Next Steps | Job2 Step 5 | ✅ Active (needs ANTHROPIC_API_KEY) |
+| Health Check | scripts/monitoring/health_check.py | — (stdout only) | Job2 Step 6 | ✅ Active |
+| Conversion Dashboard | scripts/monitoring/conversion_dashboard.py | dashboards/active/Conversion_Dashboard.html + monitoring/last_conversion_stats.json | Job2 Step 7 | ✅ Active (v1.0) |
+| Morning Brief | scripts/monitoring/morning_brief.py | — (file output) | Manual / on-demand (frozen v2.0 — not in automated pipeline) | ✅ Active |
+| Dashboard | scripts/monitoring/dashboard_generator.py | dashboards/active/Sales_Dashboard_Accounts.html | Manual / on-demand (frozen v2.0 — not in automated pipeline) | ✅ Active |
+| Dedup Resolver | scripts/governance/dedup_resolver.py | Cross-pipeline duplicate report (non-destructive) | Manual | ✅ Active (v1.0) |
 | Ingestion Gate | scripts/governance/ingestion_gate.py | — (pre-sync filter) | Integrated in scripts/core/daily_sync.py | ✅ Active |
 | Data Governor | scripts/governance/data_governor.py | Stage = Archived | Manual run | ✅ Active |
 | MUHIDE Strategic Analysis | scripts/enrichment/muhide_strategic_analysis.py | MUHIDE Fit Score, Priority | Manual / scheduled | ✅ Active |
 | Score Calibration | scripts/scoring/score_calibrator.py | — (review only) | Weekly Sunday | ✅ Active (review-only) |
 | Company-Centric Ownership (v5.1 Apollo-First) | scripts/core/daily_sync.py | Primary Company Owner, Supporting Owners | Job1 | ✅ Active |
 | Company Stage Machine | scripts/core/daily_sync.py | Company Stage | Job1 | ✅ Active |
-| Outcome → Meeting Booked | scripts/automation/outcome_tracker.py | Meeting Booked | Job2 | ✅ Active |
+| Outcome → Full Outcome Intelligence | scripts/automation/outcome_tracker.py v2.0 | Meeting Booked, Sales Outcome, DNC chain, Wrong Contact archival | Job1 Step 7 | ✅ Active (v2.0) |
 | muqawil_pipeline | pipelines/muqawil/ | — | Not in main workflow | ⚠️ Undocumented / Separate |
 | engineering-offices | pipelines/engineering_offices/ | — | Not in main workflow | ⚠️ Inactive (all zeros) |
 | Reply Intelligence | scripts/enrichment/reply_intelligence.py | AI Reply Status/Reason/Probability/Action/Confidence/Last Analyzed | Manual / scheduled | ✅ Active |
+| Channel Router | scripts/automation/channel_router.py | Follow-up Track, Next Best Action, Next Action Due, Automation Eligible + WhatsApp/phone queue CSV/JSON | Manual (EO + Contractor contacts) | ✅ Active (v1.0) |
+| Net-New Prospecting Discovery | scripts/prospecting/apollo_net_new_engine.py | Creates Apollo contacts (owner=Ragheed) + Apollo Contact Lists + Apollo Sequence enrollment — NO Notion writes | Standalone module (not in daily_sync pipeline) | ✅ Active (v2.0) |
+| Prospecting Volume Planner | scripts/prospecting/apollo_volume_planner.py | — (pure math: steady-state sends, segment quotas, adaptive reallocation) | Called by net_new_engine (scale/adaptive modes) | ✅ Active (v2.0) |
+| Prospecting Mailbox Capacity | scripts/prospecting/apollo_mailbox_capacity.py | data/stats/prospecting/mailbox_state.json + mailbox_health.json (per-mailbox counters, warm-up day, health) | Called by net_new_engine (scale/adaptive modes) | ✅ Active (v2.0) |
+| Prospecting Feedback Tracker | scripts/prospecting/apollo_feedback_tracker.py | data/stats/prospecting/prospecting_events.jsonl (append-only send/reply/bounce/meeting events) | Called by net_new_engine every enrollment | ✅ Active (v2.0) |
+| Prospecting Sequence Guards | scripts/prospecting/apollo_sequence_mapper.py (extended) | — (validate_sequence, repair_sequence, verify_enrollment) | Called by net_new_engine at setup + enrollment | ✅ Active (v2.0) |
+| Prospecting Signal Scorer | scripts/prospecting/apollo_signal_scorer.py | — (4-layer scoring: HARD FILTERS / QUALITY / INTENT / PRIORITY) | Called by net_new_engine per person | ✅ Active (v2.0 refactored) |
+| Revenue Memory Builder | scripts/orchestration/revenue_memory_builder.py | data/revenue_memory/index.json + <opp_id>.json per Closed Won/Lost (NO Notion writes — read-only consumer) | Standalone, manual (not in daily_sync pipeline) | ✅ Active (v1.0) |
 | Job Change Detection | — | Job Change Event/Date | NOT BUILT | 🔴 Planned (Phase 4) |
 | Odoo ERP Integration | — | — | NOT BUILT | 🔴 Planned (Phase 4) |
 | Lead Score v2.0 (intent-heavy) | — | — | NOT BUILT | 🔴 On hold (needs signal data) |
@@ -1139,7 +1303,7 @@ Every feature classified by its actual implementation status.
 - [x] Built `scripts/automation/auto_tasks.py` — SLA-based task creator (HOT=24h call, WARM=48h follow-up)
 - [x] Built `scripts/scoring/action_ready_updater.py` — 5-condition gating (score, DNC, outreach, stage, contact method)
 - [x] Built `scripts/monitoring/health_check.py` — post-pipeline health validator
-- [x] Updated `.github/workflows/daily_sync.yml` — 21-step pipeline (2 frozen 2026-04-10 Operator-First v2.0: dashboard_generator, morning_brief) with Action Engine + Health Check
+- [x] Updated `.github/workflows/daily_sync.yml` — 26-step pipeline (2 frozen 2026-04-10 Operator-First v2.0: dashboard_generator, morning_brief) with Action Engine + Health Check
 - [x] Built 12 Claude Skills for AI Sales OS operations (evaluated at 100% pass rate)
 - [ ] First run: `python scripts/scoring/action_ready_updater.py` then `python scripts/automation/auto_tasks.py --dry-run` to validate
 - [ ] Create Notion task views for sales workflow
@@ -1158,7 +1322,7 @@ Every feature classified by its actual implementation status.
 - [x] `scripts/meetings/meeting_analyzer.py` — Claude AI meeting intelligence (requires ANTHROPIC_API_KEY in GitHub Secrets)
 - [x] `scripts/meetings/opportunity_manager.py` — Meeting → Opportunity pipeline + stale deal detection
 - [x] `scripts/core/doc_sync_checker.py` — Documentation drift validator
-- [x] GitHub Actions updated to 21-step pipeline (2 frozen 2026-04-10 Operator-First v2.0: dashboard_generator, morning_brief) (meeting tracker, analyzer, opportunity manager added)
+- [x] GitHub Actions updated to 26-step pipeline (2 frozen 2026-04-10 Operator-First v2.0: dashboard_generator, morning_brief) (meeting tracker, analyzer, opportunity manager added)
 - [x] scripts/core/constants.py expanded with MEETINGS + OPPORTUNITIES field definitions
 - [ ] ANTHROPIC_API_KEY confirmed in GitHub Secrets — **must verify**
 - [ ] First real meeting logged in Meetings DB — **activate the loop**

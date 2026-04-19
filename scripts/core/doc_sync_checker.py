@@ -27,15 +27,16 @@ from pathlib import Path
 
 # ─── Paths ────────────────────────────────────────────────────────────────────
 
-SCRIPT_DIR = Path(__file__).resolve().parent       # absolute path always
-PROJECT_ROOT = SCRIPT_DIR.parent.parent            # Phase 3 - Sync → 💻 CODE → AI Sales OS
+SCRIPT_DIR = Path(__file__).resolve().parent       # scripts/core
+SCRIPTS_ROOT = SCRIPT_DIR.parent                   # scripts/
+PROJECT_ROOT = SCRIPTS_ROOT.parent                 # project root (AI Sales OS/)
 
 CLAUDE_MD = PROJECT_ROOT / "CLAUDE.md"
-SYSTEM_OVERVIEW = PROJECT_ROOT / "🚀 START HERE" / "SYSTEM_OVERVIEW.md"
-QUICK_START = PROJECT_ROOT / "🚀 START HERE" / "QUICK_START.md"
+SYSTEM_OVERVIEW = PROJECT_ROOT / "docs" / "start_here" / "SYSTEM_OVERVIEW.md"
+QUICK_START = PROJECT_ROOT / "docs" / "start_here" / "QUICK_START.md"
 WORKFLOW_FILE = PROJECT_ROOT / ".github" / "workflows" / "daily_sync.yml"
-ENV_EXAMPLE = SCRIPT_DIR / ".env.example"
-CODE_DIR = SCRIPT_DIR
+ENV_EXAMPLE = SCRIPTS_ROOT / ".env.example"
+CODE_DIR = SCRIPTS_ROOT
 
 # ─── Check functions ──────────────────────────────────────────────────────────
 
@@ -43,12 +44,20 @@ def check_script_count():
     """Count actual .py scripts (excluding venv) vs documented count."""
     issues = []
 
-    # Count actual production scripts (exclude .venv, exclude superseded)
-    actual_scripts = [
-        f for f in CODE_DIR.glob("*.py")
-        if not str(f).endswith(("sync_companies.py", "sync_contacts.py",
-                                "apollo_sync_scheduler.py", "initial_load_from_csv.py"))
-    ]
+    # Count actual production scripts across all 8 modules (exclude archive, __pycache__, superseded)
+    MODULES = ("core", "scoring", "automation", "governance", "enrichment",
+               "meetings", "monitoring", "webhooks")
+    SUPERSEDED = ("sync_companies.py", "sync_contacts.py",
+                  "apollo_sync_scheduler.py", "initial_load_from_csv.py")
+    actual_scripts = []
+    for module in MODULES:
+        module_dir = CODE_DIR / module
+        if not module_dir.exists():
+            continue
+        for f in module_dir.glob("*.py"):
+            if f.name == "__init__.py" or f.name in SUPERSEDED:
+                continue
+            actual_scripts.append(f)
     actual_count = len(actual_scripts)
 
     # Read documented count from CLAUDE.md
