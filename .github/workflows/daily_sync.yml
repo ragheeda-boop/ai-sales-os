@@ -1,4 +1,4 @@
-name: "🔄 Apollo → Notion Daily Pipeline v8.4"
+name: "🔄 Apollo → Notion Daily Pipeline v8.5 (V12 Open Intent)"
 
 on:
   # Daily at 7 AM KSA (UTC+3 = 04:00 UTC)
@@ -112,10 +112,10 @@ jobs:
           ENRICH="${{ github.event.inputs.enrich_mode || 'missing' }}"
           echo "🔄 Sync mode: $MODE | Enrich mode: $ENRICH"
           case $MODE in
-            incremental)    python core/daily_sync.py --mode incremental --hours 26 --gate audit --enrich-mode $ENRICH ;;
-            backfill_week)  python core/daily_sync.py --mode backfill --days 7 --enrich-mode $ENRICH ;;
-            backfill_month) python core/daily_sync.py --mode backfill --days 30 --enrich-mode $ENRICH ;;
-            full)           python core/daily_sync.py --mode full --enrich-mode $ENRICH ;;
+            incremental)    python core/daily_sync.py --mode incremental --hours 26 --gate audit --enrich-mode $ENRICH --icp-filter on ;;
+            backfill_week)  python core/daily_sync.py --mode backfill --days 7 --enrich-mode $ENRICH --icp-filter on ;;
+            backfill_month) python core/daily_sync.py --mode backfill --days 30 --enrich-mode $ENRICH --icp-filter on ;;
+            full)           python core/daily_sync.py --mode full --enrich-mode $ENRICH --icp-filter on ;;
           esac
 
       # ─── 5. AI Sales Actions Enricher (v7.0 — parse AI fields pre-score) ──
@@ -138,6 +138,28 @@ jobs:
         run: |
           echo "📊 Syncing analytics and engagement (pre-score)..."
           python enrichment/analytics_tracker.py --days 7
+
+      # ─── 5b. Open Intent Scorer (V12 Signal Hierarchy — Day 2-A) ────────────
+      # Reads engagement fields written by analytics_tracker (Last Opened At,
+      # Email Open Count, Click Signal, Internal Forward Detected) and computes
+      # per-contact intent tiers:
+      #   Open Intent Score (0-100), Open Intent Tier (L0–L4),
+      #   Silent Interest, Multi-Open Triggered, Recommended Next Channel.
+      # Also writes Account Open Heat (sum of top-3 contacts) to Companies DB.
+      #
+      # MUST run AFTER analytics_tracker (needs fresh open data) and BEFORE
+      # lead_score (so scoring can incorporate intent signal).
+      #
+      # Enables auto_tasks.py Step 7 (Open Intent Engine): contacts with
+      # L2/L3/L4 tiers get Call/WhatsApp tasks with 2-24h SLA.
+      # Enables channel_router: Recommended Next Channel field is populated.
+      - name: "🔍 Open Intent Scorer (V12)"
+        if: ${{ github.event.inputs.run_lead_score != 'no' }}
+        working-directory: scripts
+        continue-on-error: true
+        run: |
+          echo "🔍 Computing Open Intent Scores (V12 Signal Hierarchy)..."
+          python scoring/open_intent_scorer.py --execute
 
       # ─── 6. Outcome Tracker (closes Task → Contact loop — pre-score) ──────
       # Writes Contact Responded, Last Contacted, Meeting Booked from completed
@@ -236,6 +258,8 @@ jobs:
             scripts/meetings/opportunity_manager.log
             scripts/scoring/last_cps_stats.json
             scripts/scoring/company_priority_scorer.log
+            scripts/scoring/last_open_intent_stats.json
+            scripts/scoring/open_intent_scorer.log
             scripts/enrichment/ai_sales_actions_enricher.log
           retention-days: 1
           if-no-files-found: ignore
@@ -483,7 +507,8 @@ jobs:
   # WEEKLY: Score Calibration (Sundays only)
   # ═══════════════════════════════════════════════════════════════════════════
   weekly-calibration:
-    name: "📐 Weekly Score Calibration"
+    name: "Weekly Score Calibration"
+
     runs-on: ubuntu-latest
     if: github.event.schedule == '0 4 * * 0' || github.event_name == 'workflow_dispatch'
     needs: action-and-track
@@ -496,26 +521,26 @@ jobs:
       NOTION_DATABASE_ID_COMPANIES: ${{ secrets.NOTION_DATABASE_ID_COMPANIES }}
 
     steps:
-      - name: "⬇️ Checkout"
+      - name: "Checkout"
         uses: actions/checkout@v4
 
-      - name: "🐍 Setup Python"
+      - name: "Setup Python 3.11"
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
           cache: 'pip'
 
-      - name: "📦 Install Dependencies"
+      - name: "Install Dependencies"
         working-directory: scripts
         run: pip install -r requirements.txt
 
-      - name: "📐 Score Calibration (Review Only)"
+      - name: "Score Calibration (Review Only — no auto-apply)"
         working-directory: scripts
         run: |
-          echo "📐 Running weekly score calibration analysis..."
+          echo "Running weekly score calibration analysis..."
           python scoring/score_calibrator.py --days 30 --export
 
-      - name: "📋 Upload Calibration Report"
+      - name: "Upload Calibration Report"
         if: always()
         uses: actions/upload-artifact@v4
         with:
