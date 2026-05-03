@@ -766,8 +766,8 @@ def _resolve_pain(contact, company, pain_hypothesis, language):
             "ar": "معظم فرق المالية في المملكة لا تزال تطابق بيانات التجارة والدفع يدوياً، مما يؤخر إقفال نهاية الشهر عدة أيام.",
         },
         "coo": {
-            "en": "Most KSA retail ops teams still reconcile supplier credit and returns manually, which leaks working capital and slows delivery-to-payment cycles.",
-            "ar": "معظم فرق العمليات في التجزئة السعودية لا تزال تطابق ائتمان الموردين والمرتجعات يدوياً، مما يستنزف رأس المال العامل ويُبطئ دورات التسليم.",
+            "en": "Operations teams managing multi-party workflows often track delivery confirmations, approvals, and payment milestones across separate systems, which slows resolution when a finance or compliance question requires a clear audit trail.",
+            "ar": "فرق العمليات التي تدير سير عمل متعدد الأطراف غالباً تتعامل مع تأكيدات التسليم والموافقات ومراحل الدفع عبر أنظمة متفرقة، مما يبطئ الحسم عند الحاجة إلى تتبع واضح من ناحية مالية أو امتثال.",
         },
         "ceo": {
             "en": "Scaling on credit without a governance layer means disputes and receivables end up steering the business instead of the other way around.",
@@ -1627,5 +1627,6 @@ def main():
 
 if __name__ == "__main__":
     main()
+
 
 
