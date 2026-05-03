@@ -55,6 +55,7 @@ from core.constants import (
     FIELD_PRIORITY_TIER,
     # AI Sales Actions
     FIELD_AI_ACTION_TYPE, FIELD_AI_EMAIL_SUBJECT,
+    FIELD_AI_QUALIFICATION_STATUS,
     AI_ACTION_CALL, AI_ACTION_EMAIL, AI_ACTION_SEQUENCE, AI_ACTION_NONE,
     # Pipeline Orchestration guards (v1.0)
     FIELD_ROUTING_AUTHORITY, FIELD_PRIMARY_PIPELINE, FIELD_EXECUTION_MODE,
@@ -159,6 +160,7 @@ def preload_company_data(company_ids: set) -> Dict[str, Dict]:
             "country":              _country(props),
             "priority_tier":        _select(props, FIELD_PRIORITY_TIER),
             "headcount_growth_12m": _number(props, FIELD_HEADCOUNT_GROWTH_12M),
+            "ai_qualification_status": _select(props, FIELD_AI_QUALIFICATION_STATUS),
             "notion_page_id":       pid,
         }
     ai_count = sum(1 for v in out.values() if v.get("ai_action_type"))
@@ -432,6 +434,15 @@ def enroll_contact_in_sequence(
 
 # ─── Fetch Eligible Contacts ─────────────────────────────────────────────────
 
+# Known catchall / high-risk email domains (from audit 2026-05-03).
+# email_domain_catchall is not yet synced to Notion — this static set is the
+# enforcement layer until daily_sync.py maps the Apollo field.
+# Add domains as they are discovered during enrollment audits.
+_HIGH_RISK_DOMAINS: frozenset = frozenset({
+    "sghgroup.net",   # Saudi German Health — catchall confirmed 2026-05-03
+})
+
+
 def fetch_eligible_contacts(tier_filter: Optional[str] = None, limit: Optional[int] = None) -> List[Dict]:
     """
     Fetch contacts that are:
@@ -527,6 +538,7 @@ def fetch_eligible_contacts(tier_filter: Optional[str] = None, limit: Optional[i
                 "outreach_status": outreach,
                 "company_ids": company_ids,
                 "has_ai_email": has_ai_email,
+                "high_risk_domain": (email.split("@")[-1].lower() in _HIGH_RISK_DOMAINS) if email else False,
                 # Pipeline Orchestration fields (v1.0 — empty before orchestrator run)
                 "routing_authority":  get_select(FIELD_ROUTING_AUTHORITY),
                 "primary_pipeline":   get_select(FIELD_PRIMARY_PIPELINE),
@@ -732,6 +744,8 @@ def main():
         "enrolled": 0, "no_sequence": 0, "errors": 0, "skipped": 0,
         "skipped_ai_none": 0, "skipped_ai_call_only": 0, "ai_email_drafts": 0,
         "skipped_orchestration_guard": 0,
+        "skipped_disqualified":      0,
+        "high_risk_domain_flagged":  0,
     }
     # Composer visibility-layer stats (v0.1)
     composer_stats = {
@@ -784,6 +798,35 @@ def main():
             stats["skipped_orchestration_guard"] += 1
             logger.debug(f"  [Orch Guard] {contact['name'][:35]}: {seq_reason}")
             continue
+
+        # ── Disqualified Guard ─────────────────────────────────────────────
+        # Block contacts linked to companies explicitly flagged Disqualified
+        # by Apollo's ICP evaluation. Safe: empty field passes through.
+        company_is_disqualified = False
+        for _cid in contact.get("company_ids", []):
+            if company_data.get(_cid, {}).get("ai_qualification_status") == "Disqualified":
+                company_is_disqualified = True
+                break
+        if company_is_disqualified:
+            stats["skipped_disqualified"] += 1
+            logger.info(
+                f"  [Disq Guard] {contact['name'][:35]}: company AI Qualification Status="
+                f"Disqualified — skipping enrollment"
+            )
+            continue
+
+        # ── Catchall Domain Soft-Flag ───────────────────────────────────────
+        # email_domain_catchall is not yet synced to Notion. Use a static list
+        # of known high-risk domains identified during audits. Soft block only:
+        # logs a warning and increments the counter, enrollment continues.
+        # Expand _HIGH_RISK_DOMAINS as new catchall domains are discovered.
+        if contact.get("high_risk_domain"):
+            stats["high_risk_domain_flagged"] += 1
+            logger.warning(
+                f"  [Catchall Flag] {contact['name'][:35]} <{contact['email']}>: "
+                f"email domain is a known catchall — deliverability risk. "
+                f"Enrolling but flagged."
+            )
 
         # ── AI Sales Actions gating ──
         # If the company has an explicit AI Action Type, respect it:
@@ -996,6 +1039,9 @@ def main():
     logger.info(f"  No matching sequence: {stats['no_sequence']}")
     logger.info(f"  Skipped (AI=None): {stats['skipped_ai_none']}")
     logger.info(f"  Skipped (AI=Call only): {stats['skipped_ai_call_only']}")
+    logger.info(f"  Skipped (Disqualified):   {stats['skipped_disqualified']}")
+    if stats['high_risk_domain_flagged']:
+        logger.info(f"  High-risk domain flagged: {stats['high_risk_domain_flagged']} (enrolled with warning)")
     logger.info(f"  AI email drafts present: {stats['ai_email_drafts']}")
     logger.info(f"  Errors: {stats['errors']}")
     logger.info(f"  Time: {elapsed:.1f}s")

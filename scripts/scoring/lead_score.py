@@ -80,16 +80,25 @@ logger = logging.getLogger(__name__)
 
 # ─── Scoring Weights ─────────────────────────────────────────────────────────
 
-# v1.5 weights — added Industry Fit (15%), adjusted Size and Seniority down
-# v1.1 → v1.5 changes: Size 45%→35%, Seniority 35%→30%, Industry 0%→15%
-# Will switch to v2.0 weights once signals & outreach data exist:
-#   WEIGHT_INTENT = 0.30, WEIGHT_ENGAGEMENT = 0.25,
-#   WEIGHT_SIGNALS = 0.25, WEIGHT_SIZE = 0.10, WEIGHT_SENIORITY = 0.10
-WEIGHT_INTENT = 0.10       # low — mostly empty until Apollo enrichment
-WEIGHT_ENGAGEMENT = 0.10   # low — no outreach data yet
-WEIGHT_SIZE = 0.35         # reduced from 0.45 — balanced with Industry Fit
-WEIGHT_SENIORITY = 0.30    # reduced from 0.35 — balanced with Industry Fit
-WEIGHT_INDUSTRY = 0.15     # NEW v1.5 — MUHIDE ICP industry alignment
+# v2.0 weights — Decision #44 (Collateral Governance, 2026-04-23)
+# Industry Fit is now DOMINANT (40%) — encodes the corrected ICP directly.
+# Banking/FinTech now score 20-25 in ICP_INDUSTRY_SCORES (Anti-ICP), so a
+# dominant industry weight ensures these contacts can never reach HOT regardless
+# of size/seniority. Conversely, Medical/Construction/Manufacturing/FMCG at 100
+# pull strong leads to the top of the pipeline.
+#
+# v1.5 → v2.0 changes:
+#   Industry 15% → 40% (now dominant)
+#   Size      35% → 25%
+#   Seniority 30% → 20%
+#   Intent    10% → 7.5%
+#   Engagement 10% → 7.5%
+# Sum = 1.00 ✓
+WEIGHT_INTENT = 0.075      # low — mostly empty until Apollo enrichment
+WEIGHT_ENGAGEMENT = 0.075  # low — no outreach data yet
+WEIGHT_SIZE = 0.25         # reduced — Industry Fit now dominant
+WEIGHT_SENIORITY = 0.20    # reduced — Industry Fit now dominant
+WEIGHT_INDUSTRY = 0.40     # DOMINANT — encodes ICP correction (Decision #44)
 
 # Seniority → score (0-100)
 SENIORITY_SCORES = {
@@ -205,6 +214,11 @@ def industry_fit_score(industry: Optional[str]) -> float:
         return ICP_INDUSTRY_DEFAULT_SCORE
 
     industry_lower = str(industry).strip().lower()
+
+    # Normalize Notion underscore format to space-separated dict keys.
+    # Apollo/Notion stores 'hospital_&_health_care'; ICP_INDUSTRY_SCORES
+    # uses 'hospital & health care'. Replace underscores before lookup.
+    industry_lower = industry_lower.replace("_", " ")
 
     # Direct match
     if industry_lower in ICP_INDUSTRY_SCORES:
