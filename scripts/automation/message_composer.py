@@ -781,6 +781,14 @@ def _resolve_pain(contact, company, pain_hypothesis, language):
             "en": "Winning on credit-based terms without verified buyer controls is how deal velocity and write-offs end up coupled.",
             "ar": "الفوز بشروط ائتمانية دون ضوابط مُتحقَّقة على المشترين هو ما يجعل سرعة الصفقات مرتبطة بالشطوبات.",
         },
+        "general": {
+            "en": "Multi-party trade workflows often leave payment evidence, contract status, and operational approvals split across teams, which slows decisions when a finance or legal question comes up.",
+            "ar": "سير العمل التجاري متعدد الأطراف غالباً يترك إثباتات الدفع وحالة العقد والموافقات التشغيلية موزعة بين الفرق، مما يبطئ القرار عند ظهور سؤال مالي أو قانوني.",
+        },
+        "other": {
+            "en": "Multi-party trade workflows often leave payment evidence, contract status, and operational approvals split across teams, which slows decisions when a finance or legal question comes up.",
+            "ar": "سير العمل التجاري متعدد الأطراف غالباً يترك إثباتات الدفع وحالة العقد والموافقات التشغيلية موزعة بين الفرق، مما يبطئ القرار عند ظهور سؤال مالي أو قانوني.",
+        },
     }
     if role in generic and _pain_source_allowed("role_generic", pain_confidence,
                                                   gated_sources,
@@ -1541,8 +1549,26 @@ def run_self_test() -> int:
     assert cta_meta.get("fallback_level") == 1, \
         f"T13: expected fallback_level=1, got {cta_meta}"
     print(f"  T13 Lead Tier HOT CTA fallback -> cta_src={cta_src}")
+    # Test 14: generic role pain fallback (role=other, no Pain Hypothesis)
+    contact_other = {
+        "Title": "",
+        "Seniority": "",
+        "Lead Tier": "HOT",
+        "Stage": "Prospect",
+        "Country": "Saudi Arabia",
+    }
+    company_const = dict(_self_test_company("construction", "P1"))
+    company_const.pop("Priority Tier", None)
+    pain_text, pain_meta = _resolve_pain(contact_other, company_const, None, "en")
+    pain_src = pain_meta.get("source") or ""
+    pain_role = pain_meta.get("role") or ""
+    assert pain_text is not None, "T14: expected pain text, got None"
+    assert pain_src == "role_generic", f"T14: expected role_generic, got {pain_src!r}"
+    assert pain_role in ("other", "general"), f"T14: expected role other/general, got {pain_role!r}"
+    assert "trade" in pain_text.lower(), "T14: generic pain should mention trade workflows"
+    print(f"  T14 generic role pain fallback -> role={pain_role}, source={pain_src}")
     print("=" * 60)
-    print(f"Self-test complete: {13 - failures}/13 passed")
+    print(f"Self-test complete: {14 - failures}/14 passed")
     return 0 if failures == 0 else 1
 
 def run_demo():
@@ -1601,4 +1627,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+
 
