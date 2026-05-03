@@ -964,6 +964,21 @@ def _resolve_cta(contact, company, channel, intent, language):
     """Deterministic rules. No LLM. Priority Tier × Stage × Channel × Intent."""
     tier = (company.get("Priority Tier") or company.get("CPS Priority Tier") or "").upper()
     stage = (contact.get("Stage") or "").strip()
+
+    # ── Lead Tier fallback: used when CPS Priority Tier is not yet populated ────
+    _raw_lead_tier = (
+        contact.get("Lead Tier") or contact.get("tier") or contact.get("Tier")
+        or company.get("Lead Tier") or company.get("tier") or company.get("Tier")
+        or ""
+    ).upper().strip()
+    _LEAD_TIER_MAP = {
+        "HOT": "HOT", "H1": "HOT", "HIGH": "HOT", "ACTION_READY": "HOT",
+        "WARM": "WARM", "MEDIUM": "WARM",
+        "COLD": "COLD", "LOW": "COLD",
+    }
+    lead_tier = _LEAD_TIER_MAP.get(_raw_lead_tier, "")
+    # ─────────────────────────────────────────────────────────────────────────────
+
     # Channel_router and escalation intents have their own CTA pool
     cta_en = cta_ar = None
     if intent.startswith("channel_router_track_b"):
@@ -1000,8 +1015,26 @@ def _resolve_cta(contact, company, channel, intent, language):
         cta_en = "Bumping this — should I send the brief, or is the timing off?"
         cta_ar = "أعاود التواصل — هل أرسل الموجز أم أن التوقيت غير مناسب؟"
     else:
-        # P3 or unknown — no CTA means no send
-        return None, {"source": None, "fallback_level": -1}
+        # P3 / unset Priority Tier — check Lead Tier fallback before blocking
+        if lead_tier == "HOT" and channel == "email" and intent == "cold_open":
+            cta_en = "Worth 15 minutes this week to see if this is relevant?"
+            cta_ar = "هل يناسبك لقاء 15 دقيقة هذا الأسبوع لمعرفة ما إذا كان هذا مناسباً؟"
+        elif lead_tier == "HOT" and channel == "whatsapp":
+            cta_en = "Worth a quick 15-min check this week?"
+            cta_ar = "هل يناسبك فحص سريع لمدة 15 دقيقة هذا الأسبوع؟"
+        elif lead_tier == "WARM" and channel == "email":
+            cta_en = "Should I send a short brief with the relevant use case?"
+            cta_ar = "هل أرسل لك موجزاً قصيراً بالحالة الأقرب لكم؟"
+        elif lead_tier == "WARM" and channel == "whatsapp":
+            cta_en = "Should I send the short brief?"
+            cta_ar = "هل أرسل لك الموجز القصير؟"
+        else:
+            # COLD or no lead_tier — no CTA, keep blocked
+            return None, {"source": None, "fallback_level": -1}
+        return (cta_en if language == "en" else cta_ar), {
+            "source": f"cta_rule:lead_tier={lead_tier}:channel={channel}:intent={intent}",
+            "fallback_level": 1,
+        }
     return (cta_en if language == "en" else cta_ar), {
         "source": f"cta_rule:tier={tier or 'NA'}:channel={channel}:intent={intent}",
         "fallback_level": 0,
@@ -1497,14 +1530,20 @@ def run_self_test() -> int:
     assert r.language == "ar"
     assert _ARABIC_CHAR_RE.search(r.body or ""), "T12: Arabic render should contain Arabic chars"
     print(f"  T12 Arabic end-to-end → {r.status}, body_len={len(r.body or '')}")
+    # Test 13: Lead Tier HOT fallback CTA when Priority Tier is absent
+    contact_hot = dict(contact); contact_hot["Lead Tier"] = "HOT"
+    company_no_tier = dict(_self_test_company("construction", "P1"))
+    company_no_tier.pop("Priority Tier", None)   # remove CPS tier
+    cta_text, cta_meta = _resolve_cta(contact_hot, company_no_tier, "email", "cold_open", "en")
+    cta_src = cta_meta.get("source") or ""
+    assert cta_text is not None, f"T13: expected CTA text, got None (meta={cta_meta})"
+    assert "lead_tier=HOT" in cta_src, f"T13: expected lead_tier=HOT in source, got {cta_src!r}"
+    assert cta_meta.get("fallback_level") == 1, \
+        f"T13: expected fallback_level=1, got {cta_meta}"
+    print(f"  T13 Lead Tier HOT CTA fallback -> cta_src={cta_src}")
     print("=" * 60)
-    print(f"Self-test complete: {12 - failures}/12 passed")
+    print(f"Self-test complete: {13 - failures}/13 passed")
     return 0 if failures == 0 else 1
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# DEMO + COVERAGE CLI
-# ═══════════════════════════════════════════════════════════════════════════════
 
 def run_demo():
     contact = _self_test_contact("en")
@@ -1562,3 +1601,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
