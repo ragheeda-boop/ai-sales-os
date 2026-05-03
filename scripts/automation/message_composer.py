@@ -551,14 +551,13 @@ def _resolve_trigger(contact, company, pain_hypothesis, language):
     }
     _MEDICAL_TRIGGER = {
         "en": (
-            "Medical-device importers in KSA typically carry long supplier credit cycles "
-            "while hospital payment terms stretch further — compressing working capital "
-            "at both ends of the supply chain."
+            "Healthcare providers in KSA often operate across multiple supplier and "
+            "payment cycles — compressing working capital when payment terms between "
+            "procurement, finance, and external counterparties diverge."
         ),
         "ar": (
-            "مستوردو الأجهزة الطبية في المملكة يتحملون عادةً دورات ائتمان طويلة مع "
-            "الموردين بينما تمتد آجال دفع المستشفيات أكثر — مما يضغط على رأس المال "
-            "العامل من الطرفين."
+            "مزودو الرعاية الصحية في المملكة يعملون غالباً عبر دورات توريد ودفع متعددة "
+            "— مما يضغط على رأس المال العامل عندما تتباين شروط الدفع بين الجهات الداخلية والخارجية."
         ),
     }
     # ── Patch v0.2 (2026-05-03): Facilities Services trigger ─────────────────
@@ -1196,7 +1195,10 @@ def _build_trigger_short(trigger: str | None, max_chars: int = 30) -> str:
     """Short slug of the trigger for subject lines. Caps at max_chars."""
     if not trigger:
         return ""
-    cleaned = re.sub(r"[^\w\s\u0600-\u06FF]", "", trigger).split()
+    # Replace hyphens with spaces before stripping punctuation so
+    # hyphenated words (e.g. "Medical-device") become two words ("Medical device")
+    normalised = trigger.replace("-", " ")
+    cleaned = re.sub(r"[^\w\s\u0600-\u06FF]", "", normalised).split()
     # Build up greedily but stop before exceeding max_chars
     out: list = []
     running = 0
@@ -1627,6 +1629,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-
-

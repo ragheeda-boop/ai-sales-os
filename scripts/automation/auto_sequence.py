@@ -579,6 +579,8 @@ def _compose_visibility(contact: Dict, company_data: Optional[Dict], tier: str) 
             "Seniority":  contact.get("seniority") or "",
             "Country":    (company_data or {}).get("country") or "",
             "Stage":      "Prospect",
+            # Lead Tier passed so _resolve_cta fallback fires when CPS Priority Tier absent
+            "Lead Tier":  contact.get("Lead Tier") or contact.get("tier") or "",
             # Language: empty → composer resolves via country + title heuristic
         }
 
