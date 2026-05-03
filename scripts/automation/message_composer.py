@@ -134,7 +134,11 @@ TIERS = ("P1", "P2", "P3")
 ALLOWED_BRAND_NAMES = {"MUHIDE", "Ratl"}
 
 # Banned phrases — post-render check (case-insensitive, both languages)
+# Decision #44 (Collateral Governance, 2026-04-23): extended with the
+# messaging map's "Don't" policy from
+# docs/collateral_governance/08_ready_artifacts/enablement_framework.md
 BANNED_PHRASES = [
+    # v0.1 — generic weak language (kept)
     "let me know if interested",
     "let me know if you're interested",
     "circle back",
@@ -148,11 +152,36 @@ BANNED_PHRASES = [
     "تآزر",
     "نحن نساعد الشركات",
     "سأكون سعيداً",
+    # Decision #44 — collateral-anchored bans
+    # Don't position MUHIDE as a bank/fintech/collections platform
+    "muhide is a bank",
+    "muhide is a fintech",
+    "we are a fintech",
+    "we are a bank",
+    "we provide loans",
+    "we lend money",
+    "we collect debts",
+    # Don't lead with blockchain in customer-facing copy
+    "powered by blockchain",
+    "blockchain platform",
+    "blockchain solution",
+    # Arabic equivalents
+    "محايد بنك",
+    "محايد فنتك",
+    "نحن بنك",
+    "منصة بلوك تشين",
+    # Don't name banks as competitors
+    "instead of your bank",
+    "replace your bank",
+    "بديلاً عن بنكك",
 ]
 BANNED_REGEX = [
     # First-person superlative claims
     re.compile(r"\b(we are|we're)\s+(the\s+)?(best|leading|world[\s-]*class|#1)\b", re.I),
     re.compile(r"\b(fortune\s*500|global\s+leader)\b", re.I),
+    # Decision #44 — fictitious customer names ("Customer X said…")
+    re.compile(r"\bcustomer\s+x\b", re.I),
+    re.compile(r"\bclient\s+y\b", re.I),
 ]
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -354,32 +383,61 @@ _ARABIC_CHAR_RE = re.compile(r"[\u0600-\u06FF]")
 
 def resolve_language(contact: dict, company: dict | None = None) -> str:
     """
+    Decision #44 (Collateral Governance, 2026-04-23) — Arabic-first for KSA.
+    Every collateral asset is Arabic-first or bilingual; KSA contacts default to
+    Arabic, and English is selected only when an explicit English indicator
+    overrides (and even then only outside Saudi Arabia or with Preferred
+    Language = 'en' on the contact).
+
     Priority:
-      1. contact['Language'] if set ('ar' | 'en')
-      2. Country = Saudi Arabia AND title contains Arabic chars → 'ar'
-      3. Country = Saudi Arabia AND company name is not Latin-heavy → 'ar'
-      4. Default → 'en'
+      1. contact['Preferred Language'] / contact['Language'] = 'ar' or 'en' (explicit override)
+      2. Country = Saudi Arabia → 'ar' (default; was 'en' pre-Decision-#44)
+         · Override to 'en' only if title is fully Latin AND company name is fully Latin
+           AND email domain is non-Saudi (.com / .org without 'sa.' subdomain)
+      3. Country ≠ Saudi Arabia → 'en' (unchanged)
     """
-    # 1. explicit
-    lang = (contact.get("Language") or "").strip().lower()
+    # 1. explicit override on contact (Notion-side opt-out)
+    lang = (contact.get("Preferred Language") or contact.get("Language") or "").strip().lower()
     if lang in LANGUAGES:
         return lang
+
     country = (contact.get("Country") or "").strip().lower()
     is_ksa = country in ("saudi arabia", "ksa", "المملكة العربية السعودية")
+
     if not is_ksa:
         return "en"
-    # 2. title has Arabic
+
+    # 2. KSA default = Arabic. Only override to 'en' when there is a POSITIVE
+    # Latin signal — title is fully Latin (non-empty) AND company name is fully
+    # Latin (non-empty) AND email domain has no Saudi indicator. Absence of
+    # data alone never overrides — empty contact in KSA stays Arabic-first.
     title = contact.get("Title") or ""
-    if _ARABIC_CHAR_RE.search(title):
-        return "ar"
-    # 3. heuristic on company name — if mostly non-Latin, default Arabic
     name = (company or {}).get("Name") or contact.get("Company") or ""
-    if name:
-        latin = sum(1 for c in name if c.isascii() and c.isalpha())
-        total = sum(1 for c in name if c.isalpha())
-        if total > 0 and latin / total < 0.5:
-            return "ar"
-    return "en"
+    email = (contact.get("Email") or "").lower()
+
+    title_has_ar = bool(_ARABIC_CHAR_RE.search(title))
+    name_has_ar = bool(_ARABIC_CHAR_RE.search(name))
+    domain_is_saudi = email.endswith(".sa") or ".com.sa" in email or ".net.sa" in email
+
+    def _is_latin_nonempty(s: str) -> bool:
+        if not s.strip():
+            return False
+        letters = [c for c in s if c.isalpha()]
+        if not letters:
+            return False
+        latin_count = sum(1 for c in letters if c.isascii())
+        return latin_count == len(letters)
+
+    title_is_latin = _is_latin_nonempty(title)
+    name_is_latin = _is_latin_nonempty(name)
+
+    # Override to en ONLY when both title and name are explicitly Latin (positive
+    # signals) AND no Saudi domain indicator present.
+    if title_is_latin and name_is_latin and not domain_is_saudi:
+        return "en"
+
+    # KSA default: Arabic-first
+    return "ar"
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -410,10 +468,21 @@ def _industry_bucket(company: dict) -> str:
     raw = (company.get("Industry") or "").lower().strip()
     # normalize common variants to taxonomy values
     aliases = {
-        "financial services": "financial_services",
-        "banking & finance": "banking",
-        "information technology": "technology",
-        "it services": "technology",
+        "financial services":       "financial_services",
+        "banking & finance":        "banking",
+        "information technology":   "technology",
+        "it services":              "technology",
+        # Healthcare variants — map to canonical key used in macro_triggers
+        "healthcare":               "hospital_&_health_care",
+        "health care":              "hospital_&_health_care",
+        "health_care":              "hospital_&_health_care",
+        # Construction/Engineering aliases
+        "construction & materials": "construction",
+        "civil engineering":        "civil_engineering",
+        # Food/FMCG aliases
+        "food & beverages":         "food_&_beverages",
+        "fmcg":                     "fmcg",
+        "consumer goods":           "consumer_services",
     }
     return aliases.get(raw, raw.replace(" ", "_") or "other")
 
@@ -458,8 +527,91 @@ def _resolve_trigger(contact, company, pain_hypothesis, language):
              else f"لاحظت تغييراً قيادياً حديثاً في منظمتك — {jce}.")
         return t, {"source": "job_change_event", "fallback_level": 2}
     # 3. Industry-level macro trigger (static fallback per industry)
+    # Decision #44 (Collateral Governance v1.0): expanded to cover core ICP sectors.
+    # Fallback order rationale:
+    #   Level 3 — industry_macro: sector-specific context, stronger than generic signal.
+    #              Added construction/building_materials/civil_engineering (Decision #44 ICP),
+    #              medical_devices/hospital_&_health_care/medical_practice (Decision #44 ICP).
+    #              Legacy banking/financial_services/retail preserved unchanged.
+    #   Level 4 — open_intent_signal: contact-level engagement signal (L2/L3/L4).
+    #              Fires only when no industry macro exists AND open intent tier is active.
+    #              Intentionally placed AFTER macro_triggers so industry context wins.
     industry = _industry_bucket(company)
+    _CONSTRUCTION_TRIGGER = {
+        "en": (
+            "Managing multi-party project contracts in KSA — with milestone payments, "
+            "subcontractor chains, and retention terms — creates cash-flow timing gaps "
+            "that are hard to close without verified documentation at each stage."
+        ),
+        "ar": (
+            "إدارة عقود المشاريع متعددة الأطراف في المملكة — مع دفعات المستخلصات والمقاولين "
+            "من الباطن وشروط الاحتجاز — تخلق فجوات في التدفق النقدي يصعب إغلاقها بدون "
+            "توثيق موثوق في كل مرحلة."
+        ),
+    }
+    _MEDICAL_TRIGGER = {
+        "en": (
+            "Medical-device importers in KSA typically carry long supplier credit cycles "
+            "while hospital payment terms stretch further — compressing working capital "
+            "at both ends of the supply chain."
+        ),
+        "ar": (
+            "مستوردو الأجهزة الطبية في المملكة يتحملون عادةً دورات ائتمان طويلة مع "
+            "الموردين بينما تمتد آجال دفع المستشفيات أكثر — مما يضغط على رأس المال "
+            "العامل من الطرفين."
+        ),
+    }
+    # ── Patch v0.2 (2026-05-03): Facilities Services trigger ─────────────────
+    # Rationale: facilities management companies in KSA operate on long-term
+    # performance-linked service contracts with retention clauses — structurally
+    # similar to construction but recurring. Conservative framing; no hard numbers.
+    _FACILITIES_TRIGGER = {
+        "en": (
+            "Long-term service contracts in KSA often carry performance-linked billing "
+            "and multi-party SLA obligations — creating documentation gaps at each renewal "
+            "or payment milestone that are hard to close without a verified audit trail."
+        ),
+        "ar": (
+            "عقود الخدمات طويلة الأجل في المملكة كثيراً ما تتضمن فوترة مرتبطة بالأداء "
+            "والتزامات متعددة الأطراف — مما يخلق فجوات في التوثيق عند كل نقطة تجديد أو "
+            "استحقاق يصعب إغلاقها بدون سجل تدقيق موثوق."
+        ),
+    }
+    # ── Patch v0.2 (2026-05-03): Food/FMCG/Manufacturing trigger ─────────────
+    # Rationale: food importers and FMCG manufacturers in KSA operate on tight
+    # supplier credit cycles against longer retailer payment terms. Conservative;
+    # no specific metric cited (no public record to cite yet in proof_library).
+    _FOOD_MANUFACTURING_TRIGGER = {
+        "en": (
+            "Food and consumer-goods importers in KSA typically manage short supplier "
+            "credit cycles against longer retailer payment terms — creating working-capital "
+            "pressure that accurate trade documentation can help navigate."
+        ),
+        "ar": (
+            "يدير مستوردو المواد الغذائية والسلع الاستهلاكية في المملكة عادةً دورات ائتمان "
+            "قصيرة مع الموردين في مقابل آجال دفع أطول من تجار التجزئة — مما يخلق ضغطاً "
+            "على رأس المال العامل يمكن أن يُيسّره التوثيق الدقيق للمعاملات."
+        ),
+    }
+    # ── Patch v0.2 (2026-05-03): Generic KSA B2B context trigger ────────────
+    # Rationale: catch-all for sectors present in the data but not ICP-core.
+    # Fires for consumer_services, professional_training, and similar.
+    # Intentionally generic — no sector claim, no number, no product mention.
+    # Purpose: provide an opening context, not a strong industry hook.
+    _KSA_GENERIC_TRIGGER = {
+        "en": (
+            "As Vision 2030 accelerates B2B activity across KSA sectors, supplier payment "
+            "documentation and verification practices are becoming a point of friction for "
+            "companies managing multi-party trade relationships."
+        ),
+        "ar": (
+            "مع تسارع النشاط التجاري بين الشركات في قطاعات المملكة في إطار رؤية 2030، "
+            "أصبحت متطلبات توثيق مدفوعات الموردين والتحقق منها نقطة احتكاك للشركات التي "
+            "تدير علاقات تجارية متعددة الأطراف."
+        ),
+    }
     macro_triggers = {
+        # ── Legacy: preserved unchanged ──────────────────────────────────────
         "banking": {
             "en": "Saudi auditors tightened real-time trade-reporting requirements in Q1 2026.",
             "ar": "شدّد المدققون السعوديون متطلبات الإفصاح اللحظي عن المعاملات التجارية في الربع الأول من 2026.",
@@ -472,11 +624,53 @@ def _resolve_trigger(contact, company, pain_hypothesis, language):
             "en": "KSA B2B retail credit terms have stretched past Net-90 in roughly a third of mid-market suppliers this year.",
             "ar": "امتدت شروط الائتمان في تجارة التجزئة B2B السعودية إلى أكثر من 90 يوماً لدى نحو ثلث الموردين متوسطي الحجم هذا العام.",
         },
+        # ── Decision #44 ICP: Construction vertical ───────────────────────────
+        "construction":         _CONSTRUCTION_TRIGGER,
+        "building_materials":   _CONSTRUCTION_TRIGGER,
+        "civil_engineering":    _CONSTRUCTION_TRIGGER,
+        # ── Decision #44 ICP: Medical/Healthcare vertical ────────────────────
+        "medical_devices":          _MEDICAL_TRIGGER,
+        "hospital_&_health_care":   _MEDICAL_TRIGGER,
+        "medical_practice":         _MEDICAL_TRIGGER,
+        "pharmaceuticals":          _MEDICAL_TRIGGER,
+        "health,_wellness_&_fitness": _MEDICAL_TRIGGER,
+        # ── Patch v0.2 (2026-05-03): Facilities Services ─────────────────────
+        "facilities_services":          _FACILITIES_TRIGGER,
+        "facility_management":          _FACILITIES_TRIGGER,
+        "real_estate":                  _FACILITIES_TRIGGER,
+        "real_estate_development":      _FACILITIES_TRIGGER,
+        # ── Patch v0.2 (2026-05-03): Food / FMCG / Manufacturing ─────────────
+        "food_production":              _FOOD_MANUFACTURING_TRIGGER,
+        "food_&_beverages":             _FOOD_MANUFACTURING_TRIGGER,
+        "fmcg":                         _FOOD_MANUFACTURING_TRIGGER,
+        "manufacturing":                _FOOD_MANUFACTURING_TRIGGER,
+        "mechanical_or_industrial_engineering": _FOOD_MANUFACTURING_TRIGGER,
+        "electrical/electronic_manufacturing":  _FOOD_MANUFACTURING_TRIGGER,
+        # ── Patch v0.2 (2026-05-03): Generic KSA B2B (non-ICP catch-all) ─────
+        # Keeps claim level low — opening context only.
+        "consumer_services":             _KSA_GENERIC_TRIGGER,
+        "professional_training_&_coaching": _KSA_GENERIC_TRIGGER,
+        "logistics_&_supply_chain":      _KSA_GENERIC_TRIGGER,
+        "transportation/trucking/railroad": _KSA_GENERIC_TRIGGER,
     }
     if industry in macro_triggers and language in macro_triggers[industry]:
         return (macro_triggers[industry][language],
                 {"source": "industry_macro", "fallback_level": 3})
-    # 4. Nothing resolved
+    # 4. Open Intent signal — fires when no industry macro exists but contact has
+    #    demonstrated active engagement (L2/L3/L4 tier from open_intent_scorer.py).
+    #    Generic by design — keeps claim level low, just acknowledges the signal.
+    #    Intentionally placed AFTER macro_triggers: industry context is stronger.
+    oi_tier = contact.get("Open Intent Tier") or ""
+    if oi_tier in ("L2", "L3", "L4"):
+        t = (
+            "We noticed renewed interest from your organization and wanted to follow up "
+            "with a more relevant angle."
+            if language == "en"
+            else
+            "لاحظنا اهتماماً متجدداً من منظمتكم، وحبيت أتابع معكم بزاوية أكثر ارتباطاً بوضعكم."
+        )
+        return t, {"source": "open_intent_signal", "fallback_level": 4}
+    # 5. Nothing resolved
     return None, {"source": None, "fallback_level": -1}
 
 
@@ -1285,7 +1479,7 @@ def run_self_test() -> int:
     # Test 9: P3 tier blocks (no CTA → no send)
     company_p3 = dict(company); company_p3["Priority Tier"] = "P3"
     r = compose(contact, company_p3, "email", "cold_open", pain_hypothesis=ph, proof_library=pl)
-    # For cold_open intent, P3 returns None CTA → blocked missing_required_token:cta
+    # For cold_open intent, P3 returns None CTA ->
     print(f"  T9 P3 tier on cold_open → {r.status}: {r.blocked_reason}")
     # Test 10: coverage report
     cov = compute_coverage(pl)
