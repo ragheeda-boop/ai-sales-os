@@ -40,6 +40,43 @@ FIELD_EMAIL_OPEN_COUNT = "Email Open Count"
 FIELD_EMAILS_SENT_COUNT = "Emails Sent Count"
 FIELD_EMAILS_REPLIED_COUNT = "Emails Replied Count"
 
+# ───────────────────────────────────────────────────────────────────────────
+# V12 Signal Hierarchy — Open-to-Action Engine (docs/transformation/03)
+# Added by V12 Day 1 schema migration (2026-04-20).
+# 10 new fields: 9 on Contacts DB, 1 on Companies DB.
+# ───────────────────────────────────────────────────────────────────────────
+
+# Contacts DB — raw signal fields (written by analytics_tracker v2.0 + webhook)
+FIELD_LAST_OPENED_AT = "Last Opened At"              # date (with time)
+FIELD_CLICK_SIGNAL = "Click Signal"                  # checkbox
+FIELD_LAST_CLICKED_AT = "Last Clicked At"            # date (with time)
+FIELD_CLICK_TARGET = "Click Target"                  # rich_text (URL or label)
+
+# Contacts DB — computed signal fields (written by open_intent_scorer v1.0)
+FIELD_OPEN_INTENT_TIER = "Open Intent Tier"          # select: L0/L1/L2/L3/L4
+FIELD_OPEN_INTENT_SCORE = "Open Intent Score"        # number 0-100
+FIELD_SILENT_INTEREST = "Silent Interest"            # checkbox (opens >=2 no reply)
+FIELD_MULTI_OPEN_TRIGGERED = "Multi-Open Triggered"  # checkbox (escalation fired)
+
+# Contacts DB — channel routing (written by channel_router v2.0)
+FIELD_RECOMMENDED_NEXT_CHANNEL = "Recommended Next Channel"  # select: Call/WhatsApp/Email/LinkedIn
+
+# Companies DB — account-level heat (written by open_intent_scorer v1.0)
+FIELD_ACCOUNT_OPEN_HEAT = "Account Open Heat"        # number 0-100
+
+# Open Intent Tier values (03_SIGNAL_HIERARCHY.md §2)
+OPEN_INTENT_TIER_L0 = "L0"   # no signal
+OPEN_INTENT_TIER_L1 = "L1"   # silent interest
+OPEN_INTENT_TIER_L2 = "L2"   # active interest
+OPEN_INTENT_TIER_L3 = "L3"   # urgent signal
+OPEN_INTENT_TIER_L4 = "L4"   # declared (click)
+
+# Recommended Next Channel values
+CHANNEL_CALL = "Call"
+CHANNEL_WHATSAPP = "WhatsApp"
+CHANNEL_EMAIL = "Email"
+CHANNEL_LINKEDIN = "LinkedIn"
+
 # Stage & Status
 FIELD_LAST_CONTACTED = "Last Contacted"
 FIELD_OUTREACH_STATUS = "Outreach Status"
@@ -48,9 +85,24 @@ FIELD_DO_NOT_CALL = "Do Not Call"
 FIELD_QUALIFICATION_STATUS = "Qualification Status"
 FIELD_REPLY_STATUS = "Reply Status"
 
+# ─── General Config ──────────────────────────────────────────────────────────
+
+MAX_WORKERS = 3  # Max threads for Notion writes
+DEFAULT_ENRICH_LIMIT = 200  # Default daily safety cap for enrichment
+
 # Apollo IDs
 FIELD_APOLLO_CONTACT_ID = "Apollo Contact Id"
 FIELD_APOLLO_ACCOUNT_ID = "Apollo Account Id"
+
+# ─── Intent-Based Enrichment Thresholds (v8.5) ─────────────────────────
+# Added to stop credit burn by skipping low-intent accounts.
+# ───────────────────────────────────────────────────────────────────────
+
+DEFAULT_INTENT_THRESHOLD = 50      # Skip enrichment if intent_score < 50
+DEFAULT_RECENT_ENRICH_DAYS = 30  # Re-enrich if last enrichment > 30 days
+INTENT_TIER_BASIC = 50       # Basic enrichment only (firmographic)
+INTENT_TIER_EMAIL = 70       # Email enrichment (firmographic + contact info)
+INTENT_TIER_FULL = 85        # Full enrichment (all data)
 
 # Scoring
 FIELD_LEAD_SCORE = "Lead Score"
@@ -1049,9 +1101,20 @@ CPS_TIER_P1 = "P1"
 CPS_TIER_P2 = "P2"
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ICP INDUSTRY FIT SCORING (v1.5)
-# Scores reflect MUHIDE's B2B trade governance & FinTech value proposition.
-# Applied as 15% weight in Lead Score formula.
+# ICP INDUSTRY FIT SCORING (v2.0 — Decision #44, Collateral Governance, 2026-04-23)
+# Scores reflect MUHIDE's "Unified Trade Ecosystem" positioning per the
+# Marketing Collateral package (Buyer Kit names Construction, FMCG, Manufacturing,
+# Healthcare; Tarmeem kit covers full construction ecosystem; partner programs
+# target SMEs SAR 3-40M turnover, NOT financial-services companies).
+#
+# Banks / FinTechs / Government = ANTI-ICP (banks are partners, fintechs are
+# competitors in trade-finance, government is hard-reject per doctrine).
+#
+# Industry Fit is DOMINANT in the Lead Score formula (40% weight) — it
+# encodes the ICP correction directly into scoring. See lead_score.py
+# WEIGHT_INDUSTRY = 0.40.
+#
+# Source of truth: docs/collateral_governance/08_ready_artifacts/icp_industry_scores_v2.py
 # ═══════════════════════════════════════════════════════════════════════════════
 
 FIELD_SORT_SCORE = "Sort Score"       # number — (Lead Score * 100) + Recency Bonus (0-100)
@@ -1059,69 +1122,126 @@ FIELD_MUHIDE_FIT_SCORE = "MUHIDE Fit Score"  # number 1-100 — AI-computed by m
                                               # Used as industry_fit override in lead_score.py when available
 
 # Industry string → Fit Score (0-100). Keys are lowercase for case-insensitive match.
-# Core ICP: Financial services, legal, government infrastructure in GCC/MENA.
 ICP_INDUSTRY_SCORES = {
-    # Tier 1: Core ICP — Maximum fit (MUHIDE's primary market)
-    "financial services": 100,
-    "banking": 100,
-    "fintech": 100,
-    "investment banking": 100,
-    "insurance": 95,
-    "investment management": 90,
-    "accounting": 85,
-    "venture capital & private equity": 85,
-    "capital markets": 90,
+    # ────────────────────────────────────────────────────────────────────
+    # Tier 1: Core ICP — maximum fit (MUHIDE's primary customers)
+    # Explicitly named in Buyer Kit cover or Tarmeem kit.
+    # ────────────────────────────────────────────────────────────────────
+    "construction":                       100,
+    "building materials":                 100,
+    "real estate development":            100,
+    "civil engineering":                  100,
+    "architecture & planning":             95,
+    "infrastructure":                     100,
 
-    # Tier 2: Strong secondary — High fit
-    "government administration": 80,
-    "legal services": 80,
-    "law practice": 80,
-    "oil & energy": 75,
-    "defense & space": 75,
-    "real estate": 70,
-    "construction": 65,
-    "import and export": 70,
-    "wholesale": 65,
-    "management consulting": 70,
+    "medical devices":                    100,
+    "medical supplies":                   100,
+    "hospital & health care":             100,
+    "health, wellness & fitness":          85,
+    "pharmaceuticals":                     95,
+    "medical practice":                   100,
+    "biotechnology":                       80,
+    "health care":                         95,
 
-    # Tier 3: Adjacent — Moderate fit
-    "information technology and services": 60,
-    "information technology": 60,
-    "computer software": 55,
-    "telecommunications": 55,
-    "logistics & supply chain": 55,
-    "transportation/trucking/railroad": 50,
-    "aviation & aerospace": 55,
-    "health care": 50,
-    "hospital & health care": 50,
-    "medical devices": 45,
-    "pharmaceuticals": 45,
-    "automotive": 45,
-    "utilities": 50,
-    "mining & metals": 50,
-    "chemicals": 45,
+    "consumer goods":                      95,  # FMCG — explicit Buyer Kit target
+    "food & beverages":                    95,
+    "food production":                     90,
 
-    # Tier 4: Weak fit — Low ICP alignment
-    "retail": 20,
-    "consumer goods": 15,
-    "food & beverages": 15,
-    "entertainment": 15,
-    "media production": 15,
-    "broadcast media": 15,
-    "education management": 20,
-    "higher education": 20,
-    "primary/secondary education": 10,
-    "nonprofit organization management": 20,
-    "restaurants": 5,
-    "arts and crafts": 5,
-    "apparel & fashion": 10,
-    "sports": 10,
-    "music": 5,
-    "gambling & casinos": 10,
+    "manufacturing":                      100,
+    "industrial automation":               90,
+    "mechanical or industrial engineering": 90,
+    "chemicals":                           85,
+    "mining & metals":                     80,
+    "machinery":                           85,
+
+    # ────────────────────────────────────────────────────────────────────
+    # Tier 2: Strong secondary — high fit
+    # ────────────────────────────────────────────────────────────────────
+    "import and export":                   90,
+    "wholesale":                           85,
+    "wholesale trade":                     85,
+    "logistics & supply chain":            80,
+    "transportation/trucking/railroad":    75,
+    "warehousing":                         75,
+    "maritime":                            70,
+    "package/freight delivery":            70,
+
+    "oil & energy":                        75,
+    "utilities":                           65,
+    "automotive":                          75,
+    "aviation & aerospace":                55,
+    "defense & space":                     55,
+
+    # ────────────────────────────────────────────────────────────────────
+    # Tier 3: Adjacent — moderate fit
+    # ────────────────────────────────────────────────────────────────────
+    "telecommunications":                  50,
+    "information technology and services": 45,
+    "information technology":              45,
+    "computer software":                   40,
+    "real estate":                         60,
+    "facilities services":                 55,
+    "management consulting":               45,
+    "accounting":                          50,
+    "professional services":               45,
+    "legal services":                      45,
+    "law practice":                        45,
+    "education management":                30,
+    "higher education":                    30,
+
+    # ────────────────────────────────────────────────────────────────────
+    # Tier 4: Weak fit — low alignment
+    # ────────────────────────────────────────────────────────────────────
+    "retail":                              25,
+    "apparel & fashion":                   20,
+    "hospitality":                         25,
+    "restaurants":                         20,
+    "entertainment":                       15,
+    "media production":                    15,
+    "broadcast media":                     15,
+    "publishing":                          15,
+    "luxury goods & jewelry":              20,
+    "primary/secondary education":         10,
+    "nonprofit organization management":   20,
+    "arts and crafts":                      5,
+    "sports":                              10,
+    "music":                                5,
+    "gambling & casinos":                  10,
+
+    # ────────────────────────────────────────────────────────────────────
+    # ANTI-ICP: banks / fintechs / government — DO NOT PROSPECT DIRECTLY
+    # Banks and NBFIs are MUHIDE PARTNERS, not customers (per pitch slide 5).
+    # Licensed trade-finance FinTech = direct competitor.
+    # SAMA-regulated banks = partners.
+    # ────────────────────────────────────────────────────────────────────
+    "banking":                             25,  # demoted from 100; partner, not target
+    "financial services":                  25,  # demoted from 100; partner, not target
+    "investment banking":                  20,
+    "capital markets":                     25,
+    "fintech":                             20,
+    "insurance":                           30,  # TCI partners; non-TCI insurers can be customers
+    "investment management":               25,
+    "venture capital & private equity":    15,
+
+    "government administration":            0,  # Anti-ICP hard reject per doctrine
+    "government relations":                 5,
+    "public policy":                        0,
+    "military":                            10,
 }
 
-# Default score for industries not in the map
-ICP_INDUSTRY_DEFAULT_SCORE = 30
+# Default score for industries not in the map (was 30, kept at 25 — unknown is weak by default)
+ICP_INDUSTRY_DEFAULT_SCORE = 25
+
+# Anti-ICP industries that hard-set Anti-ICP Flag (separate from fit score) —
+# no amount of signal overrides these. Used by governance/ingestion_gate +
+# pipeline_orchestrator + auto_sequence to short-circuit prospecting.
+ANTI_ICP_INDUSTRIES = {
+    "government administration",
+    "public policy",
+    "military",
+    # Specific licensed-trade-finance FinTech companies are flagged per-company
+    # via Anti-ICP Flag, not via industry string.
+}
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # COMPANY PRIORITY SCORE (CPS) — Decision Layer v7.0 (2026-04-14)
@@ -1147,7 +1267,11 @@ CPS_WEIGHT_AI_SIGNAL = 0.15       # AI Priority + AI Qualification + MUHIDE Fit
 CPS_WEIGHT_MOMENTUM = 0.15        # Stage movement + Freshness
 
 # Priority Tier thresholds
-CPS_TIER_P1 = 75        # P1: Act Now — Urgent Call or Strategic Email
+# v8.0 Phase 0 P0-3 (2026-04-20): CPS_TIER_P1 relaxed 75→60 so that strong
+# firmographic fit alone (e.g., medical/construction 1-component scenarios)
+# can reach P1 and activate tasks. Paired with raised sparse-data caps so the
+# relaxation doesn't over-qualify companies with 0 engagement signal.
+CPS_TIER_P1 = 60        # P1: Act Now — Urgent Call or Strategic Email
 CPS_TIER_P2 = 50        # P2: Pursue — Follow-up Email or Sequence
 # P3: < 50 — Monitor only, auto-sequence if eligible
 
@@ -1341,5 +1465,132 @@ STAGE_INFER_FROM_OUTREACH = {
 STAGE_INFER_DEFAULT = "Lead"
 
 # ═══════════════════════════════════════════════════════════════════════════════
+# PHASE 0 RECOVERY — ICP PULL FILTERS (P0-1, 2026-04-20)
+# Request-level filters applied to Apollo contacts/search + accounts/search.
+# Narrows discovery to MUHIDE's true ICP (Medical + Construction, KSA, senior
+# decision makers, mid-market) BEFORE records enter Notion.
+#
+# Why request-level, not post-filter: the main `daily_sync.py` was pulling
+# every KSA record regardless of industry/size/role, so 80%+ of synced
+# contacts were Anti-ICP (Retail, Government, Consumer, Entertainment).
+# The scoring layer was then forced to burn cycles downgrading them. By
+# filtering at the Apollo request level, only true ICP records enter the
+# system in the first place.
+#
+# Direct quote from the ICP correction (2026-04-20):
+#   "Medical Devices / Medical B2B suppliers / Construction /
+#    Building materials / contractors — وليس FinTech/Banking"
+#
+# Apollo filter keys referenced:
+#   - person_locations[]               (country name strings)
+#   - organization_locations[]         (country name strings, for accounts)
+#   - organization_industries[]        (industry name strings)
+#   - person_seniorities[]             (canonical Apollo seniority tokens)
+#   - organization_num_employees_ranges[]  ("min,max" string pairs)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Master toggle. False disables ICP pull filtering entirely (pre-Phase-0
+# behavior). Phase 0 production flips this to True via CLI flag.
+ICP_PULL_ENABLED_DEFAULT = True
+
+# Countries (Phase 0 scope — KSA only. GCC expansion deferred until Phase 1.)
+ICP_PULL_COUNTRIES = ["Saudi Arabia"]
+
+# Industries — Core ICP per 2026-04-20 correction.
+# Primary (Medical + Construction):
+ICP_PULL_INDUSTRIES_CORE = [
+    "medical devices",
+    "hospital & health care",
+    "medical practice",
+    "health, wellness & fitness",
+    "construction",
+    "building materials",
+    "civil engineering",
+    "architecture & planning",
+]
+
+# Secondary — kept NARROW so we don't dilute the pull. These are adjacencies
+# where importers with LC cycles commonly sit (manufacturing of medical /
+# construction goods). Wholesale & import-export NOT included here because
+# they return too many Anti-ICP retailers.
+ICP_PULL_INDUSTRIES_ADJACENT = [
+    "pharmaceuticals",
+    "mechanical or industrial engineering",
+]
+
+# Combined list used in requests (default = core only; toggle adjacent on
+# via CLI if a specific run needs broader coverage).
+ICP_PULL_INDUSTRIES = ICP_PULL_INDUSTRIES_CORE
+
+# Seniorities — senior decision makers only.
+# Canonical Apollo tokens: c_suite, vp, director, manager, owner, partner, founder
+ICP_PULL_SENIORITIES = ["c_suite", "vp", "director", "owner", "founder", "partner"]
+
+# Employee ranges — Apollo uses "min,max" string format.
+# Target: 50–5,000 employees (mid-market importer profile).
+ICP_PULL_EMPLOYEE_RANGES = [
+    "51,100",
+    "101,200",
+    "201,500",
+    "501,1000",
+    "1001,5000",
+]
+
+# Industry strings we expect to see in Notion's `Industry` field on ICP
+# matches (lowercase, used by the Phase 0 validator to compute match %).
+# Superset of the pull list to handle Apollo's naming variants.
+ICP_PULL_MATCH_INDUSTRIES = {
+    s.lower() for s in (ICP_PULL_INDUSTRIES_CORE + ICP_PULL_INDUSTRIES_ADJACENT)
+} | {
+    "medical device",        # singular
+    "healthcare",
+    "health care",
+    "hospital",
+    "medical",
+    "construction materials",
+    "engineering services",
+}
+
+# Seniority strings we expect on ICP-matching contacts (lowercase).
+ICP_PULL_MATCH_SENIORITIES = {
+    "c-suite", "c_suite", "c suite",
+    "vp", "vice president",
+    "director", "head",
+    "owner", "founder", "partner",
+}
+
+# Minimum match rate required for Phase 0 gate G1 (≥80% of pulled records
+# must match the ICP criteria — validator enforces this).
+ICP_PULL_MIN_MATCH_RATE = 0.80
+
+# ═══════════════════════════════════════════════════════════════════════════════
 # NOTION DATABASE IDS (loaded from env at runtime, these are just references)
-# ═══════════════════════════�
+# ═══════════════════════════�# UNIFIED DECISION ENGINE v2.1 — Production Safety Constants
+
+# Contact State Machine (6 states, first match wins)
+FIELD_CONTACT_STATE = "Contact State"
+FIELD_LAST_ACTION = "Last Action"
+FIELD_LAST_ACTION_AT = "Last Action At"
+
+CONTACT_STATE_NEW = "NEW"
+CONTACT_STATE_IN_SEQUENCE = "IN_SEQUENCE"
+CONTACT_STATE_ENGAGED = "ENGAGED"
+CONTACT_STATE_HOT = "HOT"
+CONTACT_STATE_IN_CONVERSATION = "IN_CONVERSATION"
+CONTACT_STATE_MEETING_BOOKED = "MEETING_BOOKED"
+
+# Escalation types (v2.1 split)
+ESCALATION_CRITICAL = "CRITICAL"
+ESCALATION_SOFT = "SOFT"
+
+# Duplicate action prevention
+ACTION_DEDUP_HOURS = 24
+
+# Decision Engine modes
+DECISION_MODE_SHADOW = "shadow"
+DECISION_MODE_CALLS_ONLY = "calls-only"
+DECISION_MODE_EXECUTE = "execute"
+DECISION_MODE_KILL_SWITCH = "kill-switch"
+
+# Kill switch env var
+KILL_SWITCH_ENV_VAR = "AI_SALES_OS_EXECUTION_DISABLED"

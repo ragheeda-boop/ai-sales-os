@@ -1,4 +1,4 @@
-name: "🔄 Apollo → Notion Daily Pipeline v8.5 (V12 Open Intent)"
+﻿name: "🔄 Apollo → Notion Daily Pipeline v8.5 (V12 Open Intent)"
 
 on:
   # Daily at 7 AM KSA (UTC+3 = 04:00 UTC)
@@ -92,6 +92,23 @@ jobs:
       - name: "⬇️ Checkout Repository"
         uses: actions/checkout@v4
 
+      # ─── 1b. Download Enrich Cache (persist between runs) ────────────────
+      - name: "📥 Download Enrich Cache"
+        uses: actions/download-artifact@v4
+        with:
+          name: enrich-cache
+          path: scripts/core/
+        continue-on-error: true
+
+      # ─── 1c. Download Job Postings Cache (persist between runs) ───────
+      - name: "📥 Download Job Postings Cache"
+        uses: actions/download-artifact@v4
+        with:
+          name: job-postings-cache
+          path: scripts/enrichment/
+        continue-on-error: true
+
+
       # ─── 2. Python Setup ──────────────────────────────────────────────────
       - name: "🐍 Setup Python 3.11"
         uses: actions/setup-python@v5
@@ -112,10 +129,10 @@ jobs:
           ENRICH="${{ github.event.inputs.enrich_mode || 'missing' }}"
           echo "🔄 Sync mode: $MODE | Enrich mode: $ENRICH"
           case $MODE in
-            incremental)    python core/daily_sync.py --mode incremental --hours 26 --gate audit --enrich-mode $ENRICH --icp-filter on ;;
-            backfill_week)  python core/daily_sync.py --mode backfill --days 7 --enrich-mode $ENRICH --icp-filter on ;;
-            backfill_month) python core/daily_sync.py --mode backfill --days 30 --enrich-mode $ENRICH --icp-filter on ;;
-            full)           python core/daily_sync.py --mode full --enrich-mode $ENRICH --icp-filter on ;;
+            incremental)    python core/daily_sync.py --mode incremental --hours 26 --gate audit --enrich-mode $ENRICH --enrich-limit 100 --icp-filter on ;;
+            backfill_week)  python core/daily_sync.py --mode backfill --days 7 --enrich-mode $ENRICH --enrich-limit 200 --icp-filter on ;;
+            backfill_month) python core/daily_sync.py --mode backfill --days 30 --enrich-mode $ENRICH --enrich-limit 500 --icp-filter on ;;
+            full)           python core/daily_sync.py --mode full --enrich-mode $ENRICH --enrich-limit 500 --icp-filter on ;;
           esac
 
       # ─── 5. AI Sales Actions Enricher (v7.0 — parse AI fields pre-score) ──
@@ -134,10 +151,9 @@ jobs:
       # Lead Score reads these fields; scoring before analytics = stale scores.
       - name: "📊 Analytics Tracker (pre-score)"
         working-directory: scripts
-        continue-on-error: true
-        run: |
-          echo "📊 Syncing analytics and engagement (pre-score)..."
-          python enrichment/analytics_tracker.py --days 7
+          run: |
+            echo "📊 Syncing analytics and engagement (pre-score)..."
+            python enrichment/analytics_tracker.py --days 2
 
       # ─── 5b. Open Intent Scorer (V12 Signal Hierarchy — Day 2-A) ────────────
       # Reads engagement fields written by analytics_tracker (Last Opened At,
@@ -156,7 +172,6 @@ jobs:
       - name: "🔍 Open Intent Scorer (V12)"
         if: ${{ github.event.inputs.run_lead_score != 'no' }}
         working-directory: scripts
-        continue-on-error: true
         run: |
           echo "🔍 Computing Open Intent Scores (V12 Signal Hierarchy)..."
           python scoring/open_intent_scorer.py --execute
@@ -167,7 +182,6 @@ jobs:
       # feed into the next score pass.
       - name: "✅ Outcome Tracker (pre-score)"
         working-directory: scripts
-        continue-on-error: true
         run: |
           echo "✅ Closing Task → Contact outcome loop (pre-score)..."
           python automation/outcome_tracker.py --execute
@@ -178,7 +192,6 @@ jobs:
       # stage-sensitive logic downstream sees the correct state.
       - name: "📅 Meeting Tracker (pre-score)"
         working-directory: scripts
-        continue-on-error: true
         run: |
           echo "📅 Processing meetings from Notion (pre-score)..."
           python meetings/meeting_tracker.py --days 7
@@ -190,7 +203,6 @@ jobs:
       # the governor + scoring pass run later in the pipeline.
       - name: "💰 Opportunity Manager (pre-score)"
         working-directory: scripts
-        continue-on-error: true
         run: |
           echo "💰 Processing opportunities from meetings (pre-score)..."
           python meetings/opportunity_manager.py
@@ -199,7 +211,6 @@ jobs:
       - name: "🏗️ Job Postings Enricher"
         if: ${{ github.event.inputs.run_lead_score != 'no' }}
         working-directory: scripts
-        continue-on-error: true
         run: |
           echo "🏗️ Enriching companies with job postings intent..."
           python enrichment/job_postings_enricher.py --limit 50
@@ -229,7 +240,6 @@ jobs:
       - name: "🏆 Company Priority Scorer"
         if: ${{ github.event.inputs.run_lead_score != 'no' }}
         working-directory: scripts
-        continue-on-error: true
         run: |
           echo "🏆 Computing Company Priority Scores (Decision Layer v7.0)..."
           python scoring/company_priority_scorer.py --execute --force
@@ -264,8 +274,28 @@ jobs:
           retention-days: 1
           if-no-files-found: ignore
 
-  # ═══════════════════════════════════════════════════════════════════════════
-  # JOB 2: Action → Sequence → Meet-AI → Health (light — under 2h)
+      # ─── Upload Enrich Cache (persist between runs) ────────────────
+      - name: "📤 Upload Enrich Cache"
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: enrich-cache
+          path: scripts/core/enrich_cache.json
+          retention-days: 30
+          if-no-files-found: ignore
+
+      # ─── Upload Job Postings Cache (persist between runs) ────────────────
+      - name: "📤 Upload Job Postings Cache"
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: job-postings-cache
+          path: scripts/enrichment/job_postings_cache.json
+          retention-days: 30
+          if-no-files-found: ignore
+
+      # ══════════════════════════════════════════════════════════════════════════════
+      # JOB 2: Action → Sequence → Meet-AI → Health (light — under 2h)
   # All signal writes (analytics, outcome, meeting, opportunity) moved to
   # Job 1 so scoring runs on fresh data. Job 2 now only handles downstream
   # actions and non-blocking AI enrichment.
@@ -325,7 +355,6 @@ jobs:
       - name: "⚡ Run Action Engine"
         if: ${{ github.event.inputs.run_action_engine != 'no' }}
         working-directory: scripts
-        continue-on-error: true
         run: |
           echo "⚡ Running Action Engine..."
           python automation/auto_tasks.py
@@ -334,7 +363,6 @@ jobs:
       - name: "📧 Auto Sequence Enrollment"
         if: ${{ github.event.inputs.run_sequences != 'no' }}
         working-directory: scripts
-        continue-on-error: true
         run: |
           echo "📧 Enrolling contacts in sequences..."
           python automation/auto_sequence.py --limit 50
@@ -356,7 +384,6 @@ jobs:
       - name: "📡 Channel Router (auto, EO + Contractor routing)"
         if: ${{ github.event.inputs.run_channel_router != 'no' }}
         working-directory: scripts
-        continue-on-error: true
         run: |
           MODE="${{ github.event.inputs.run_channel_router || 'yes' }}"
           if [ "$MODE" = "dry-run" ]; then
@@ -379,7 +406,6 @@ jobs:
       - name: "🧠 Meeting Analyzer"
         if: ${{ env.ANTHROPIC_API_KEY != '' }}
         working-directory: scripts
-        continue-on-error: true
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
@@ -400,7 +426,6 @@ jobs:
       # health_check.py integration) + Conversion_Dashboard.html
       - name: "📊 Conversion Dashboard"
         working-directory: scripts
-        continue-on-error: true
         run: |
           echo "📊 Generating Conversion Dashboard (last 30 days)..."
           python monitoring/conversion_dashboard.py --days 30
@@ -550,3 +575,4 @@ jobs:
             scripts/scoring/calibration_analysis_*.json
             scripts/scoring/calibration_history.json
           retention-days: 90
+

@@ -352,6 +352,20 @@ def main():
         )
         sys.exit(2)
 
+    # [SAFETY] Require typed confirmation before destructive action
+    if really_execute:
+        logger.warning("")
+        logger.warning("⚠️  FINAL SAFETY CHECK — Type 'DELETE' to confirm archival:")
+        try:
+            user_input = input("  Type here: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            logger.error("Aborted — no confirmation typed.")
+            sys.exit(130)
+        if user_input != "DELETE":
+            logger.error(f"Aborted — expected 'DELETE', got '{user_input}'.")
+            sys.exit(2)
+        logger.info("✅ Written confirmation received.")
+
     mode_label = "EXECUTE (DESTRUCTIVE)" if really_execute else "DRY-RUN"
     logger.info("=" * 72)
     logger.info(f"Full Reset Notion — mode: {mode_label}")
