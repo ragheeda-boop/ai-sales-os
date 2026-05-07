@@ -105,13 +105,23 @@ from core.constants import (
     OPEN_INTENT_TIER_L3, OPEN_INTENT_TIER_L4,
     CHANNEL_CALL, CHANNEL_LINKEDIN,
 )
-
-# ── AI Priority → Task Priority map ──
-AI_PRIORITY_TO_TASK_PRIORITY = {
-    AI_PRIORITY_P1: "Critical",
-    AI_PRIORITY_P2: "High",
-    AI_PRIORITY_P3: "Medium",
-}
+from task_types import (
+    CPS_RULES,
+    LEGACY_RULES,
+    SCORE_CHANNEL_OVERRIDE_THRESHOLD,
+    SAUDI_COUNTRY_VALUES,
+    WHATSAPP_FOLLOWUP_RULE,
+    OPEN_INTENT_SLA,
+    OPEN_INTENT_PRIORITY,
+    OPEN_INTENT_CHANNEL_MAP,
+    OPEN_INTENT_DEFAULT_CHANNEL,
+    OPEN_INTENT_DEDUP_HOURS,
+    OPEN_INTENT_TASK_TYPES,
+    AI_PRIORITY_TO_TASK_PRIORITY,
+)
+from task_dedup import get_companies_with_open_tasks
+from task_orch_guard import _is_orchestration_blocked
+from task_rules import get_rule, select_contact_channel, get_cps_rule, get_open_intent_rule
 
 # ─── Config ──────────────────────────────────────────────────────────────────
 
@@ -131,112 +141,14 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# ─── Priority Rules ──────────────────────────────────────────────────────────
-
-# ── CPS-Driven Priority Rules (v3.0) ──
-# P1 has two variants: Call (default) and Strategic Email (when AI Action Type = Email)
-# P2 has two variants: Follow-up (default) and Scheduled Call (when AI Action Type = Call)
-CPS_RULES = {
-    PRIORITY_P1: {
-        "default": {
-            "tier": PRIORITY_P1,
-            "priority": "Critical",
-            "task_type": "Urgent Call",
-            "action": "CALL",
-            "channel": "Phone",
-            "sla_hours": SLA_HOT_HOURS,
-            "title_template": "🔥 P1 CALL: {company} — {name}",
-            "expected_outcome": "Schedule a meeting or demo within 24 hours",
-        },
-        "Email": {
-            "tier": PRIORITY_P1,
-            "priority": "Critical",
-            "task_type": "Strategic Email",
-            "action": "EMAIL",
-            "channel": "Email",
-            "sla_hours": SLA_HOT_HOURS,
-            "title_template": "🔥 P1 STRATEGIC EMAIL: {company} — {name}",
-            "expected_outcome": "Send strategic email — aim for reply within 24 hours",
-        },
-    },
-    PRIORITY_P2: {
-        "default": {
-            "tier": PRIORITY_P2,
-            "priority": "High",
-            "task_type": "Follow-up",
-            "action": "FOLLOW-UP",
-            "channel": "Email",
-            "sla_hours": SLA_WARM_HIGH_HOURS,
-            "title_template": "P2 FOLLOW-UP: {company} — {name}",
-            "expected_outcome": "Get a reply or schedule a call within 48 hours",
-        },
-        "Call": {
-            "tier": PRIORITY_P2,
-            "priority": "High",
-            "task_type": "Scheduled Call",
-            "action": "CALL",
-            "channel": "Phone",
-            "sla_hours": SLA_WARM_HIGH_HOURS,
-            "title_template": "📞 P2 CALL: {company} — {name}",
-            "expected_outcome": "Call contact — schedule meeting within 48 hours",
-        },
-    },
-}
-
-# Legacy score-based rules (fallback when CPS not computed)
-LEGACY_RULES = [
-    {
-        "tier": TIER_HOT,
-        "min_score": SCORE_HOT,
-        "priority": "Critical",
-        "task_type": "Urgent Call",
-        "action": "CALL",
-        "channel": "Phone",
-        "sla_hours": SLA_HOT_HOURS,
-        "title_template": "🔥 URGENT CALL: {company} — {name}",
-        "expected_outcome": "Schedule a meeting or demo within 24 hours",
-    },
-    {
-        "tier": TIER_WARM,
-        "min_score": SCORE_WARM,
-        "priority": "High",
-        "task_type": "Follow-up",
-        "action": "FOLLOW-UP",
-        "channel": "Email",
-        "sla_hours": SLA_WARM_HIGH_HOURS,
-        "title_template": "FOLLOW-UP: {company} — {name}",
-        "expected_outcome": "Get a reply or schedule a call within 48 hours",
-    },
-]
+# ─── Rule helpers ────────────────────────────────────────────────────────────
 
 
-def get_rule(score: float) -> Optional[Dict]:
-    """Legacy fallback: score-based rule matching."""
-    for rule in LEGACY_RULES:
-        if score >= rule["min_score"]:
-            return rule
-    return None
+# get_rule imported from task_rules
 
 
-# ─── Channel Override Constants (Rules 1 & 2) ────────────────────────────────
-
-# Rule 1 threshold: Saudi contacts with phone + score ≥ this → Call/WhatsApp first
-SCORE_CHANNEL_OVERRIDE_THRESHOLD = 70
-
-# Saudi country values (any match triggers Rule 1)
-SAUDI_COUNTRY_VALUES = {"Saudi Arabia", "KSA", "SA", "المملكة العربية السعودية", "المملكة"}
-
-# Rule 3: WhatsApp follow-up task spec for opened-no-reply contacts
-WHATSAPP_FOLLOWUP_RULE = {
-    "tier": TIER_WARM,
-    "priority": "High",
-    "task_type": "WhatsApp Follow-up",
-    "action": "WHATSAPP",
-    "channel": "WhatsApp",
-    "sla_hours": 24,
-    "title_template": "💬 WA FOLLOW-UP: {company} — {name}",
-    "expected_outcome": "Send WhatsApp — contact opened email but hasn't replied",
-}
+# Channel rules imported from task_types: SCORE_CHANNEL_OVERRIDE_THRESHOLD,
+# SAUDI_COUNTRY_VALUES, WHATSAPP_FOLLOWUP_RULE
 
 # ─── V12 Open Intent Rules (v4.0 — Signal Hierarchy Day 3) ───────────────────
 # Triggered by open_intent_scorer.py outputs. Routes per-contact tasks with
@@ -255,120 +167,15 @@ WHATSAPP_FOLLOWUP_RULE = {
 #   LinkedIn → "Open-Intent LinkedIn"
 #   (missing) → "Open-Intent Call" (default)
 
-OPEN_INTENT_SLA = {
-    OPEN_INTENT_TIER_L4: 2,
-    OPEN_INTENT_TIER_L3: 4,
-    OPEN_INTENT_TIER_L2: 24,
-    "MULTI_OPEN": 8,   # Multi-Open Triggered but tier < L2
-}
-
-OPEN_INTENT_PRIORITY = {
-    OPEN_INTENT_TIER_L4: "Critical",
-    OPEN_INTENT_TIER_L3: "Critical",
-    OPEN_INTENT_TIER_L2: "High",
-    "MULTI_OPEN": "High",
-}
-
-# Channel → (task_type, action, icon) for Open-Intent tasks
-OPEN_INTENT_CHANNEL_MAP = {
-    CHANNEL_CALL:     ("Open-Intent Call",     "CALL",     "📞"),
-    CHANNEL_WHATSAPP: ("Open-Intent WhatsApp", "WHATSAPP", "💬"),
-    CHANNEL_EMAIL:    ("Open-Intent Email",    "EMAIL",    "✉️"),
-    CHANNEL_LINKEDIN: ("Open-Intent LinkedIn", "LINKEDIN", "🔗"),
-}
-
-# Default channel when Recommended Next Channel is empty
-OPEN_INTENT_DEFAULT_CHANNEL = CHANNEL_CALL
-
-# Dedup window — one Open-Intent task per contact per 72 hours
-OPEN_INTENT_DEDUP_HOURS = 72
-
-# All task_types that count as "Open-Intent" for dedup purposes
-OPEN_INTENT_TASK_TYPES = {spec[0] for spec in OPEN_INTENT_CHANNEL_MAP.values()}
+# Open Intent constants imported from task_types: OPEN_INTENT_SLA,
+# OPEN_INTENT_PRIORITY, OPEN_INTENT_CHANNEL_MAP, OPEN_INTENT_DEFAULT_CHANNEL,
+# OPEN_INTENT_DEDUP_HOURS, OPEN_INTENT_TASK_TYPES
 
 
-def get_open_intent_rule(tier: str, multi_open_triggered: bool,
-                         recommended_channel: str) -> Optional[Dict]:
-    """Build an Open-Intent task rule from V12 signal fields.
-
-    Gate: tier ∈ {L2, L3, L4} OR multi_open_triggered=True.
-    Returns None if the contact doesn't qualify (L0/L1 and no multi-open flag).
-    """
-    tier = (tier or "").strip()
-    recommended_channel = (recommended_channel or "").strip()
-
-    # Decide which SLA bucket to use
-    if tier in OPEN_INTENT_SLA:
-        sla_key = tier
-    elif multi_open_triggered:
-        sla_key = "MULTI_OPEN"
-    else:
-        return None  # L0/L1 without multi-open → no Open-Intent task
-
-    sla_hours = OPEN_INTENT_SLA[sla_key]
-    priority = OPEN_INTENT_PRIORITY[sla_key]
-
-    # Resolve channel from Recommended Next Channel (scorer output)
-    channel = recommended_channel if recommended_channel in OPEN_INTENT_CHANNEL_MAP \
-        else OPEN_INTENT_DEFAULT_CHANNEL
-    task_type, action, icon = OPEN_INTENT_CHANNEL_MAP[channel]
-
-    # Tier label used in title (L4 / L3 / L2 / MO for multi-open fallback)
-    tier_label = tier if tier in OPEN_INTENT_SLA else "MO"
-
-    return {
-        "tier": tier_label,
-        "priority": priority,
-        "task_type": task_type,
-        "action": action,
-        "channel": channel,
-        "sla_hours": sla_hours,
-        "title_template": icon + " OPEN " + tier_label + ": {company} — {name}",
-        "expected_outcome": (
-            "Reach out within " + str(sla_hours) + "h — contact is actively engaging "
-            "(Open Intent " + tier_label + " via " + channel + ")"
-        ),
-    }
+# get_open_intent_rule imported from task_rules
 
 
-def select_contact_channel(contact: Dict) -> Optional[str]:
-    """
-    Rules 1 & 2: Determine channel override from contact attributes.
-
-    Rule 1: Saudi + has_phone + score ≥ 70 → CHANNEL_PHONE (Call + WhatsApp first)
-    Rule 2: No phone + has_email → CHANNEL_EMAIL (email sequence only)
-
-    Returns CHANNEL_PHONE, CHANNEL_EMAIL, or None (no override — keep CPS default).
-    """
-    country = (contact.get("country") or "").strip()
-    has_phone = contact.get("has_phone", False)
-    has_email = contact.get("has_email", False)
-    score = contact.get("score", 0) or 0
-
-    # Rule 1: Saudi + phone + score ≥ 70 → escalate to WhatsApp/Call
-    is_saudi = (
-        country in SAUDI_COUNTRY_VALUES
-        or "saudi" in country.lower()
-        or country.upper() in ("SA", "KSA")
-    )
-    if is_saudi and has_phone and score >= SCORE_CHANNEL_OVERRIDE_THRESHOLD:
-        return CHANNEL_PHONE
-
-    # Rule 2: No phone + has email → email-only outreach
-    if not has_phone and has_email:
-        return CHANNEL_EMAIL
-
-    return None  # No override — use CPS default
-
-
-def get_cps_rule(priority_tier: str, ai_action_type: str) -> Optional[Dict]:
-    """CPS-driven rule selection: Priority Tier + AI Action Type → task rule."""
-    tier_rules = CPS_RULES.get(priority_tier)
-    if not tier_rules:
-        return None  # P3 or unknown → no task
-    # Use AI Action Type variant if available, otherwise default
-    variant = ai_action_type if ai_action_type in tier_rules else "default"
-    return tier_rules[variant]
+# select_contact_channel, get_cps_rule imported from task_rules
 
 
 # ─── Fetch Action Ready Contacts ─────────────────────────────────────────────
@@ -410,61 +217,7 @@ def fetch_actionable_contacts() -> List[Dict]:
     return results
 
 
-# ─── Get Companies With Open Tasks (Company-Level Dedup) ─────────────────────
-
-def get_companies_with_open_tasks() -> Dict[str, Set[str]]:
-    """Return mapping of Company page ID → set of open Task Types.
-
-    v2.0: Deduplicates at the COMPANY level, not contact level.
-    A company that already has an open "Follow-up" task won't get another one.
-    """
-    if not NOTION_DATABASE_ID_TASKS:
-        logger.warning("NOTION_DATABASE_ID_TASKS not set — skipping duplicate check")
-        return {}
-
-    # { company_page_id: set(task_type_1, task_type_2, ...) }
-    company_tasks: Dict[str, Set[str]] = defaultdict(set)
-    cursor = None
-
-    while True:
-        body = {
-            "page_size": 100,
-            "filter": {
-                "property": FIELD_TASK_STATUS,
-                "status": {"does_not_equal": "Completed"},
-            },
-        }
-        if cursor:
-            body["start_cursor"] = cursor
-
-        rate_limiter.wait()
-        try:
-            resp = notion_request("POST", f"{NOTION_BASE_URL}/databases/{NOTION_DATABASE_ID_TASKS}/query", json=body)
-            data = resp.json()
-        except Exception as e:
-            logger.error(f"Error fetching tasks: {e}")
-            break
-
-        for page in data.get("results", []):
-            props = page.get("properties", {})
-
-            # Get company relation
-            company_rel = props.get(FIELD_TASK_COMPANY, {}).get("relation", [])
-            for rel in company_rel:
-                cid = rel.get("id")
-                if cid:
-                    # Get task type
-                    task_type_sel = props.get(FIELD_TASK_TYPE, {}).get("select")
-                    task_type = task_type_sel.get("name", "Unknown") if task_type_sel else "Unknown"
-                    company_tasks[cid].add(task_type)
-
-        if not data.get("has_more"):
-            break
-        cursor = data.get("next_cursor")
-
-    total_companies = len(company_tasks)
-    logger.info(f"Found {total_companies} companies with open tasks (will skip)")
-    return dict(company_tasks)
+# get_companies_with_open_tasks imported from task_dedup
 
 
 # ─── Extract Contact Fields ──────────────────────────────────────────────────
@@ -552,50 +305,7 @@ def extract_contact_info(page: Dict) -> Dict:
 
 # ─── Pipeline Orchestration Guard (v1.0) ─────────────────────────────────────
 
-def _is_orchestration_blocked(info: Dict) -> Tuple[bool, str]:
-    """
-    Return (blocked: bool, reason: str) based on Pipeline Orchestration fields.
-
-    Rules (in priority order):
-      1. Execution Mode = Paused → BLOCK (DNC / conflict hold)
-      2. Execution Mode = Manual-Only → BLOCK (human-only, no automation)
-      3. Routing Authority = Conflict-Hold → BLOCK (cross-pipeline conflict)
-      4. Primary Pipeline is set but NOT Apollo → BLOCK (wrong engine for this record)
-         Exception: if Primary Pipeline is empty (orchestrator not yet run), ALLOW
-         so we don't break the pipeline for un-orchestrated records.
-      5. Preferred Channel = WhatsApp → BLOCK (not an email-sequence contact)
-         Exception: if channel is empty, ALLOW.
-
-    Safety note: If orchestration fields are all empty (orchestrator not yet run),
-    ALL contacts pass through. The guard only fires once tags are written.
-    """
-    exec_mode       = info.get("execution_mode", "")
-    routing_auth    = info.get("routing_authority", "")
-    primary_pipeline = info.get("primary_pipeline", "")
-    preferred_channel = info.get("preferred_channel", "")
-    conflict_status  = info.get("conflict_status", "")
-
-    # Block 1: explicitly paused
-    if exec_mode == EXEC_MODE_PAUSED:
-        return True, f"Execution Mode={exec_mode}"
-
-    # Block 2: manual-only
-    if exec_mode == EXEC_MODE_MANUAL:
-        return True, f"Execution Mode={exec_mode} (manual-only pipeline)"
-
-    # Block 3: conflict hold
-    if routing_auth == ROUTING_AUTH_CONFLICT_HOLD:
-        return True, f"Routing Authority={routing_auth} (conflict pending review)"
-
-    # Block 4: non-Apollo primary pipeline (once tagged)
-    if primary_pipeline and primary_pipeline != PRIMARY_PIPELINE_APOLLO:
-        return True, f"Primary Pipeline={primary_pipeline} (not Apollo — wrong engine)"
-
-    # Block 5: WhatsApp-preferred contacts (EO / Contractors)
-    if preferred_channel == CHANNEL_WHATSAPP:
-        return True, f"Preferred Channel={preferred_channel} (use channel_router instead)"
-
-    return False, ""
+# _is_orchestration_blocked imported from task_orch_guard
 
 
 # ─── Group Contacts by Company ──────────────────────────────────────────────
