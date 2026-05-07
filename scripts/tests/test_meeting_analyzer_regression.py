@@ -28,6 +28,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "meetings"))
 
 import meeting_analyzer as ma
+import analyzer_fetcher as af
+import analyzer_claude as ac
+import analyzer_payloads as ap
+import analyzer_tasks as at
 from core.constants import (
     FIELD_MEETING_TITLE, FIELD_MEETING_TYPE, FIELD_MEETING_SCHEDULED_DATE,
     FIELD_MEETING_OUTCOME, FIELD_MEETING_NOTES, FIELD_MEETING_KEY_TAKEAWAYS,
@@ -109,7 +113,7 @@ class TestFetchUnanalyzedMeetings:
     """Lock the Notion meeting fetch behavior."""
 
     def test_returns_empty_if_no_db(self, monkeypatch):
-        monkeypatch.setattr(ma, "NOTION_DATABASE_ID_MEETINGS", None)
+        monkeypatch.setattr(af, "NOTION_DATABASE_ID_MEETINGS", None)
         result = ma.fetch_unanalyzed_meetings(days=7)
         assert result == []
 
@@ -133,8 +137,8 @@ class TestFetchUnanalyzedMeetings:
             def json(self):
                 return {"results": [mock_meeting], "has_more": False}
 
-        monkeypatch.setattr(ma, "NOTION_DATABASE_ID_MEETINGS", "db-id")
-        monkeypatch.setattr(ma, "notion_request", lambda *a, **k: MockResp())
+        monkeypatch.setattr(af, "NOTION_DATABASE_ID_MEETINGS", "db-id")
+        monkeypatch.setattr(af, "notion_request", lambda *a, **k: MockResp())
 
         result = ma.fetch_unanalyzed_meetings(days=7)
         assert len(result) == 1
@@ -169,8 +173,8 @@ class TestFetchUnanalyzedMeetings:
             def json(self):
                 return {"results": [mock_meeting], "has_more": False}
 
-        monkeypatch.setattr(ma, "NOTION_DATABASE_ID_MEETINGS", "db-id")
-        monkeypatch.setattr(ma, "notion_request", lambda *a, **k: MockResp())
+        monkeypatch.setattr(af, "NOTION_DATABASE_ID_MEETINGS", "db-id")
+        monkeypatch.setattr(af, "notion_request", lambda *a, **k: MockResp())
 
         result = ma.fetch_unanalyzed_meetings(days=7)
         assert len(result) == 1
@@ -180,8 +184,8 @@ class TestFetchUnanalyzedMeetings:
         def mock_notion_request(*a, **k):
             raise Exception("API error")
 
-        monkeypatch.setattr(ma, "NOTION_DATABASE_ID_MEETINGS", "db-id")
-        monkeypatch.setattr(ma, "notion_request", mock_notion_request)
+        monkeypatch.setattr(af, "NOTION_DATABASE_ID_MEETINGS", "db-id")
+        monkeypatch.setattr(af, "notion_request", mock_notion_request)
 
         result = ma.fetch_unanalyzed_meetings(days=7)
         assert result == []
@@ -193,7 +197,7 @@ class TestAnalyzeMeetingWithClaude:
     """Lock the Claude API call structure and response parsing."""
 
     def test_returns_none_if_no_api_key(self, monkeypatch):
-        monkeypatch.setattr(ma, "ANTHROPIC_API_KEY", None)
+        monkeypatch.setattr(ac, "ANTHROPIC_API_KEY", None)
         result = ma.analyze_meeting_with_claude({"title": "Test"})
         assert result is None
 
@@ -213,7 +217,7 @@ class TestAnalyzeMeetingWithClaude:
             captured["timeout"] = kwargs.get("timeout")
             return MockResponse()
 
-        monkeypatch.setattr(ma, "ANTHROPIC_API_KEY", "test-key")
+        monkeypatch.setattr(ac, "ANTHROPIC_API_KEY", "test-key")
         monkeypatch.setattr("requests.post", mock_post)
 
         result = ma.analyze_meeting_with_claude(sample_meeting)
@@ -234,7 +238,7 @@ class TestAnalyzeMeetingWithClaude:
             def json(self):
                 return {"content": [{"text": json.dumps(sample_analysis)}]}
 
-        monkeypatch.setattr(ma, "ANTHROPIC_API_KEY", "test-key")
+        monkeypatch.setattr(ac, "ANTHROPIC_API_KEY", "test-key")
         monkeypatch.setattr("requests.post", lambda *a, **k: MockResponse())
 
         result = ma.analyze_meeting_with_claude(sample_meeting)
@@ -253,7 +257,7 @@ class TestAnalyzeMeetingWithClaude:
             def json(self):
                 return {"content": [{"text": wrapped}]}
 
-        monkeypatch.setattr(ma, "ANTHROPIC_API_KEY", "test-key")
+        monkeypatch.setattr(ac, "ANTHROPIC_API_KEY", "test-key")
         monkeypatch.setattr("requests.post", lambda *a, **k: MockResponse())
 
         result = ma.analyze_meeting_with_claude(sample_meeting)
@@ -268,7 +272,7 @@ class TestAnalyzeMeetingWithClaude:
             def json(self):
                 return {"error": "bad request"}
 
-        monkeypatch.setattr(ma, "ANTHROPIC_API_KEY", "test-key")
+        monkeypatch.setattr(ac, "ANTHROPIC_API_KEY", "test-key")
         monkeypatch.setattr("requests.post", lambda *a, **k: MockResponse())
 
         result = ma.analyze_meeting_with_claude(sample_meeting)
@@ -281,7 +285,7 @@ class TestAnalyzeMeetingWithClaude:
             def json(self):
                 return {"content": [{"text": "NOT VALID JSON"}]}
 
-        monkeypatch.setattr(ma, "ANTHROPIC_API_KEY", "test-key")
+        monkeypatch.setattr(ac, "ANTHROPIC_API_KEY", "test-key")
         monkeypatch.setattr("requests.post", lambda *a, **k: MockResponse())
 
         result = ma.analyze_meeting_with_claude(sample_meeting)
@@ -291,7 +295,7 @@ class TestAnalyzeMeetingWithClaude:
         def mock_post(*a, **k):
             raise Exception("Connection error")
 
-        monkeypatch.setattr(ma, "ANTHROPIC_API_KEY", "test-key")
+        monkeypatch.setattr(ac, "ANTHROPIC_API_KEY", "test-key")
         monkeypatch.setattr("requests.post", mock_post)
 
         result = ma.analyze_meeting_with_claude(sample_meeting)
@@ -310,7 +314,7 @@ class TestUpdateMeetingWithAnalysis:
             updated_props.update(props)
             return True
 
-        monkeypatch.setattr(ma, "update_page", mock_update_page)
+        monkeypatch.setattr(ap, "update_page", mock_update_page)
 
         result = ma.update_meeting_with_analysis("meeting-1", sample_analysis, dry_run=False)
         assert result is True
@@ -324,7 +328,7 @@ class TestUpdateMeetingWithAnalysis:
             updated_props.update(props)
             return True
 
-        monkeypatch.setattr(ma, "update_page", mock_update_page)
+        monkeypatch.setattr(ap, "update_page", mock_update_page)
 
         ma.update_meeting_with_analysis("meeting-1", sample_analysis, dry_run=False)
         content = updated_props[FIELD_MEETING_KEY_TAKEAWAYS]["rich_text"][0]["text"]["content"]
@@ -338,7 +342,7 @@ class TestUpdateMeetingWithAnalysis:
             updated_props.update(props)
             return True
 
-        monkeypatch.setattr(ma, "update_page", mock_update_page)
+        monkeypatch.setattr(ap, "update_page", mock_update_page)
 
         ma.update_meeting_with_analysis("meeting-1", analysis, dry_run=False)
         assert updated_props[FIELD_MEETING_OUTCOME]["select"]["name"] == MEETING_OUTCOME_NEUTRAL
@@ -350,7 +354,7 @@ class TestUpdateMeetingWithAnalysis:
             updated_props.update(props)
             return True
 
-        monkeypatch.setattr(ma, "update_page", mock_update_page)
+        monkeypatch.setattr(ap, "update_page", mock_update_page)
 
         ma.update_meeting_with_analysis("meeting-1", sample_analysis, dry_run=False)
         assert FIELD_MEETING_KEY_TAKEAWAYS in updated_props
@@ -365,7 +369,7 @@ class TestUpdateMeetingWithAnalysis:
             updated_props.update(props)
             return True
 
-        monkeypatch.setattr(ma, "update_page", mock_update_page)
+        monkeypatch.setattr(ap, "update_page", mock_update_page)
 
         ma.update_meeting_with_analysis("meeting-1", analysis, dry_run=False)
         assert FIELD_MEETING_OUTCOME in updated_props
@@ -381,7 +385,7 @@ class TestUpdateMeetingWithAnalysis:
             api_called = True
             return True
 
-        monkeypatch.setattr(ma, "update_page", mock_update_page)
+        monkeypatch.setattr(ap, "update_page", mock_update_page)
 
         result = ma.update_meeting_with_analysis("meeting-1", sample_analysis, dry_run=True)
         assert result is True
@@ -391,7 +395,7 @@ class TestUpdateMeetingWithAnalysis:
         def mock_update_page(*a, **k):
             raise Exception("API error")
 
-        monkeypatch.setattr(ma, "update_page", mock_update_page)
+        monkeypatch.setattr(ap, "update_page", mock_update_page)
 
         result = ma.update_meeting_with_analysis("meeting-1", sample_analysis, dry_run=False)
         assert result is False
@@ -409,7 +413,7 @@ class TestUpdateContactFromAnalysis:
             updated_props.update(props)
             return True
 
-        monkeypatch.setattr(ma, "update_page", mock_update_page)
+        monkeypatch.setattr(ap, "update_page", mock_update_page)
 
         ma.update_contact_from_analysis("contact-1", sample_analysis, dry_run=False)
         assert updated_props[FIELD_CONTACT_RESPONDED]["checkbox"] is True
@@ -423,7 +427,7 @@ class TestUpdateContactFromAnalysis:
             updated_props.update(props)
             return True
 
-        monkeypatch.setattr(ma, "update_page", mock_update_page)
+        monkeypatch.setattr(ap, "update_page", mock_update_page)
 
         ma.update_contact_from_analysis("contact-1", sample_analysis, dry_run=False)
         assert updated_props[FIELD_STAGE]["select"]["name"] == "Engaged"
@@ -436,7 +440,7 @@ class TestUpdateContactFromAnalysis:
             updated_props.update(props)
             return True
 
-        monkeypatch.setattr(ma, "update_page", mock_update_page)
+        monkeypatch.setattr(ap, "update_page", mock_update_page)
 
         ma.update_contact_from_analysis("contact-1", analysis, dry_run=False)
         assert FIELD_STAGE not in updated_props
@@ -448,7 +452,7 @@ class TestUpdateContactFromAnalysis:
             updated_props.update(props)
             return True
 
-        monkeypatch.setattr(ma, "update_page", mock_update_page)
+        monkeypatch.setattr(ap, "update_page", mock_update_page)
 
         ma.update_contact_from_analysis("contact-1", sample_neutral_analysis, dry_run=False)
         assert FIELD_STAGE not in updated_props
@@ -461,7 +465,7 @@ class TestUpdateContactFromAnalysis:
             api_called = True
             return True
 
-        monkeypatch.setattr(ma, "update_page", mock_update_page)
+        monkeypatch.setattr(ap, "update_page", mock_update_page)
 
         result = ma.update_contact_from_analysis("contact-1", sample_analysis, dry_run=True)
         assert result is True
@@ -471,7 +475,7 @@ class TestUpdateContactFromAnalysis:
         def mock_update_page(*a, **k):
             raise Exception("API error")
 
-        monkeypatch.setattr(ma, "update_page", mock_update_page)
+        monkeypatch.setattr(ap, "update_page", mock_update_page)
 
         result = ma.update_contact_from_analysis("contact-1", sample_analysis, dry_run=False)
         assert result is False
@@ -489,7 +493,7 @@ class TestCreateFollowUpTask:
         assert result is False
 
     def test_skips_if_no_tasks_db(self, monkeypatch, sample_analysis):
-        monkeypatch.setattr(ma, "NOTION_DATABASE_ID_TASKS", None)
+        monkeypatch.setattr(at, "NOTION_DATABASE_ID_TASKS", None)
         result = ma.create_follow_up_task(
             sample_analysis, "Meeting", [], [], dry_run=False
         )
@@ -502,8 +506,8 @@ class TestCreateFollowUpTask:
             created_props.update(props)
             return "task-1"
 
-        monkeypatch.setattr(ma, "NOTION_DATABASE_ID_TASKS", "tasks-db")
-        monkeypatch.setattr(ma, "create_page", mock_create_page)
+        monkeypatch.setattr(at, "NOTION_DATABASE_ID_TASKS", "tasks-db")
+        monkeypatch.setattr(at, "create_page", mock_create_page)
 
         ma.create_follow_up_task(
             sample_analysis, "Discovery Call", ["contact-1"], ["company-1"], dry_run=False
@@ -528,8 +532,8 @@ class TestCreateFollowUpTask:
             created_props.update(props)
             return "task-1"
 
-        monkeypatch.setattr(ma, "NOTION_DATABASE_ID_TASKS", "tasks-db")
-        monkeypatch.setattr(ma, "create_page", mock_create_page)
+        monkeypatch.setattr(at, "NOTION_DATABASE_ID_TASKS", "tasks-db")
+        monkeypatch.setattr(at, "create_page", mock_create_page)
 
         ma.create_follow_up_task(sample_analysis, "M", ["c1"], ["c2"], dry_run=False)
         title = created_props[FIELD_TASK_TITLE]["title"][0]["text"]["content"]
@@ -543,8 +547,8 @@ class TestCreateFollowUpTask:
             api_called = True
             return "id"
 
-        monkeypatch.setattr(ma, "NOTION_DATABASE_ID_TASKS", "tasks-db")
-        monkeypatch.setattr(ma, "create_page", mock_create_page)
+        monkeypatch.setattr(at, "NOTION_DATABASE_ID_TASKS", "tasks-db")
+        monkeypatch.setattr(at, "create_page", mock_create_page)
 
         result = ma.create_follow_up_task(
             sample_analysis, "Meeting", ["c1"], ["c2"], dry_run=True
@@ -556,8 +560,8 @@ class TestCreateFollowUpTask:
         def mock_create_page(*a, **k):
             raise Exception("API error")
 
-        monkeypatch.setattr(ma, "NOTION_DATABASE_ID_TASKS", "tasks-db")
-        monkeypatch.setattr(ma, "create_page", mock_create_page)
+        monkeypatch.setattr(at, "NOTION_DATABASE_ID_TASKS", "tasks-db")
+        monkeypatch.setattr(at, "create_page", mock_create_page)
 
         result = ma.create_follow_up_task(
             sample_analysis, "Meeting", ["c1"], ["c2"], dry_run=False
@@ -571,8 +575,8 @@ class TestCreateFollowUpTask:
             created_props.update(props)
             return "task-1"
 
-        monkeypatch.setattr(ma, "NOTION_DATABASE_ID_TASKS", "tasks-db")
-        monkeypatch.setattr(ma, "create_page", mock_create_page)
+        monkeypatch.setattr(at, "NOTION_DATABASE_ID_TASKS", "tasks-db")
+        monkeypatch.setattr(at, "create_page", mock_create_page)
 
         ma.create_follow_up_task(
             sample_analysis, "M", ["contact-1", "contact-2"], ["company-1"], dry_run=False
@@ -587,8 +591,8 @@ class TestCreateFollowUpTask:
             created_props.update(props)
             return "task-1"
 
-        monkeypatch.setattr(ma, "NOTION_DATABASE_ID_TASKS", "tasks-db")
-        monkeypatch.setattr(ma, "create_page", mock_create_page)
+        monkeypatch.setattr(at, "NOTION_DATABASE_ID_TASKS", "tasks-db")
+        monkeypatch.setattr(at, "create_page", mock_create_page)
 
         ma.create_follow_up_task(sample_analysis, "M", [], [], dry_run=False)
         assert FIELD_TASK_CONTACT not in created_props
@@ -607,11 +611,11 @@ class TestProcessMeeting:
             def json(self):
                 return {"content": [{"text": json.dumps(sample_analysis)}]}
 
-        monkeypatch.setattr(ma, "ANTHROPIC_API_KEY", "test-key")
+        monkeypatch.setattr(ac, "ANTHROPIC_API_KEY", "test-key")
         monkeypatch.setattr("requests.post", lambda *a, **k: MockResponse())
-        monkeypatch.setattr(ma, "NOTION_DATABASE_ID_TASKS", "tasks-db")
-        monkeypatch.setattr(ma, "update_page", lambda *a, **k: True)
-        monkeypatch.setattr(ma, "create_page", lambda *a, **k: "new-id")
+        monkeypatch.setattr(at, "NOTION_DATABASE_ID_TASKS", "tasks-db")
+        monkeypatch.setattr(ap, "update_page", lambda *a, **k: True)
+        monkeypatch.setattr(at, "create_page", lambda *a, **k: "new-id")
 
         result = ma.process_meeting(sample_meeting, dry_run=False)
 
@@ -622,7 +626,7 @@ class TestProcessMeeting:
         assert result["opportunity_flagged"] is True
 
     def test_analysis_failure_path(self, monkeypatch, sample_meeting):
-        monkeypatch.setattr(ma, "ANTHROPIC_API_KEY", None)
+        monkeypatch.setattr(ac, "ANTHROPIC_API_KEY", None)
 
         result = ma.process_meeting(sample_meeting, dry_run=False)
 
@@ -651,10 +655,10 @@ class TestProcessMeeting:
             api_called = True
             return "id"
 
-        monkeypatch.setattr(ma, "ANTHROPIC_API_KEY", "test-key")
+        monkeypatch.setattr(ac, "ANTHROPIC_API_KEY", "test-key")
         monkeypatch.setattr("requests.post", lambda *a, **k: MockResponse())
-        monkeypatch.setattr(ma, "update_page", mock_update_page)
-        monkeypatch.setattr(ma, "create_page", mock_create_page)
+        monkeypatch.setattr(ap, "update_page", mock_update_page)
+        monkeypatch.setattr(at, "create_page", mock_create_page)
 
         result = ma.process_meeting(sample_meeting, dry_run=True)
 
@@ -679,11 +683,11 @@ class TestProcessMeeting:
                 return True  # meeting update succeeds
             raise Exception("Contact update failed")
 
-        monkeypatch.setattr(ma, "ANTHROPIC_API_KEY", "test-key")
+        monkeypatch.setattr(ac, "ANTHROPIC_API_KEY", "test-key")
         monkeypatch.setattr("requests.post", lambda *a, **k: MockResponse())
-        monkeypatch.setattr(ma, "update_page", mock_update_page)
-        monkeypatch.setattr(ma, "create_page", lambda *a, **k: "new-id")
-        monkeypatch.setattr(ma, "NOTION_DATABASE_ID_TASKS", "tasks-db")
+        monkeypatch.setattr(ap, "update_page", mock_update_page)
+        monkeypatch.setattr(at, "create_page", lambda *a, **k: "new-id")
+        monkeypatch.setattr(at, "NOTION_DATABASE_ID_TASKS", "tasks-db")
 
         result = ma.process_meeting(sample_meeting, dry_run=False)
 
@@ -700,10 +704,10 @@ class TestProcessMeeting:
             def json(self):
                 return {"content": [{"text": json.dumps(sample_neutral_analysis)}]}
 
-        monkeypatch.setattr(ma, "ANTHROPIC_API_KEY", "test-key")
+        monkeypatch.setattr(ac, "ANTHROPIC_API_KEY", "test-key")
         monkeypatch.setattr("requests.post", lambda *a, **k: MockResponse())
-        monkeypatch.setattr(ma, "update_page", lambda *a, **k: True)
-        monkeypatch.setattr(ma, "create_page", lambda *a, **k: "id")
+        monkeypatch.setattr(ap, "update_page", lambda *a, **k: True)
+        monkeypatch.setattr(at, "create_page", lambda *a, **k: "id")
 
         result = ma.process_meeting(sample_meeting, dry_run=False)
 
@@ -728,11 +732,11 @@ class TestProcessMeeting:
             def json(self):
                 return {"content": [{"text": json.dumps(sample_analysis)}]}
 
-        monkeypatch.setattr(ma, "ANTHROPIC_API_KEY", "test-key")
+        monkeypatch.setattr(ac, "ANTHROPIC_API_KEY", "test-key")
         monkeypatch.setattr("requests.post", lambda *a, **k: MockResponse())
-        monkeypatch.setattr(ma, "update_page", lambda *a, **k: True)
-        monkeypatch.setattr(ma, "create_page", lambda *a, **k: "id")
-        monkeypatch.setattr(ma, "NOTION_DATABASE_ID_TASKS", "tasks-db")
+        monkeypatch.setattr(ap, "update_page", lambda *a, **k: True)
+        monkeypatch.setattr(at, "create_page", lambda *a, **k: "id")
+        monkeypatch.setattr(at, "NOTION_DATABASE_ID_TASKS", "tasks-db")
 
         result = ma.process_meeting(meeting, dry_run=False)
 
