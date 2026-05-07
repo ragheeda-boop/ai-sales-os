@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-Lead Score Calculator — AI Sales OS v1.5
+Lead Score Calculator — AI Sales OS v2.0 (V12 Open Intent Integration)
 
 Calculates Lead Score for all contacts in Notion based on:
-  - Company Size (35%)     — from related Company's employee count
-  - Seniority (30%)        — from contact's Seniority field
-  - Industry Fit (15%)     — MUHIDE ICP alignment score (new v1.5)
-  - Intent Score (10%)     — from Apollo Primary/Secondary Intent Score
-  - Engagement (10%)       — from Outreach Status, Email, Replied, Meeting Booked
+  - Industry Fit (40%)     — MUHIDE ICP alignment (Decision #44 dominant signal)
+  - Company Size (25%)     — from related Company's employee count
+  - Seniority (20%)        — from contact's Seniority field
+  - Intent Score (7.5%)    — V12 Open Intent Score (from open_intent_scorer.py)
+  - Engagement (7.5%)      — from Outreach Status, Email, Replied, Meeting Booked
 
 Also writes:
   - Lead Tier (HOT/WARM/COLD) alongside Lead Score
@@ -15,8 +15,9 @@ Also writes:
     → Sorts HOT leads by score first, then by recency (untouched leads surface first)
 
 Changelog:
+  v2.0 — V12 Open Intent Integration: Industry(40%), Size(25%), Seniority(20%), Intent(7.5%), Engagement(7.5%)
   v1.5 — Added Industry Fit Score (15%), Recency Tiebreaker (Sort Score),
-          adjusted weights: Size 35% (-10%), Seniority 30% (-5%), Industry +15%
+        adjusted weights: Size 35% (-10%), Seniority 30% (-5%), Industry +15%
 
 Usage:
     python lead_score.py              # score all contacts (skip if already scored)
@@ -48,7 +49,8 @@ from core.notion_helpers import (
 )
 from core.constants import (
     FIELD_LEAD_SCORE, FIELD_LEAD_TIER, FIELD_SORT_SCORE,
-    FIELD_INTENT_SCORE_PRIMARY, FIELD_INTENT_SCORE_SECONDARY,
+    FIELD_OPEN_INTENT_SCORE,  # V12 (primary source)
+    FIELD_INTENT_SCORE_PRIMARY, FIELD_INTENT_SCORE_SECONDARY,  # Legacy fallback
     FIELD_SENIORITY, FIELD_OUTREACH_STATUS,
     FIELD_REPLY_STATUS, FIELD_AI_REPLY_STATUS, FIELD_QUALIFICATION_STATUS,
     FIELD_EMAIL_SENT, FIELD_EMAIL_OPENED, FIELD_REPLIED,
@@ -366,8 +368,9 @@ def fetch_contacts_for_scoring(force: bool = False) -> List[Dict]:
 
             contact = {
                 "page_id": page["id"],
-                "primary_intent_score": get_number(FIELD_INTENT_SCORE_PRIMARY),
-                "secondary_intent_score": get_number(FIELD_INTENT_SCORE_SECONDARY),
+                "open_intent_score": get_number(FIELD_OPEN_INTENT_SCORE),  # V12
+                "primary_intent_score": get_number(FIELD_INTENT_SCORE_PRIMARY),  # Legacy
+                "secondary_intent_score": get_number(FIELD_INTENT_SCORE_SECONDARY),  # Legacy
                 "seniority": get_select(FIELD_SENIORITY),
                 "outreach_status": get_select(FIELD_OUTREACH_STATUS),
                 "reply_status": get_select(FIELD_REPLY_STATUS),
@@ -482,10 +485,16 @@ def calculate_lead_score(contact: Dict, company_data: Dict) -> Tuple[float, Dict
         Score = Intent(10%) + Engagement(10%) + Size(35%) + Seniority(30%) + Industry(15%)
         Sort Score = (Lead Score × 100) + Recency Bonus (0-100)
     """
-    # 1. Intent Score (0-100) — use max of primary and secondary
-    primary_intent = contact.get("primary_intent_score") or 0
-    secondary_intent = contact.get("secondary_intent_score") or 0
-    intent = max(primary_intent, secondary_intent)
+    # 1. Intent Score (0-100) — V12 primary, legacy fallback
+    open_intent = contact.get("open_intent_score")
+    if open_intent is not None:
+        intent = float(open_intent)
+        intent_source = "v12_open_intent"
+    else:
+        primary_intent = contact.get("primary_intent_score") or 0
+        secondary_intent = contact.get("secondary_intent_score") or 0
+        intent = max(primary_intent, secondary_intent)
+        intent_source = "legacy"
     intent = min(max(intent, 0), 100)  # clamp 0-100
 
     # 2. Engagement Score (0-100)
@@ -556,6 +565,8 @@ def calculate_lead_score(contact: Dict, company_data: Dict) -> Tuple[float, Dict
 
     breakdown = {
         "intent": round(intent, 1),
+        "intent_source": intent_source,
+        "open_intent_raw": open_intent,
         "engagement": round(engage, 1),
         "size": round(size, 1),
         "industry_fit": round(industry_fit, 1),
@@ -710,7 +721,7 @@ def main():
     logger.info(f"  Skipped (unchanged): {stats['skipped']}")
     logger.info(f"  Errors: {stats['errors']}")
     logger.info(f"  Distribution: HOT={score_distribution['hot']} | WARM={score_distribution['warm']} | COLD={score_distribution['cold']}")
-    logger.info(f"  Formula v1.5: Size(35%) + Seniority(30%) + Industry(15%) + Intent(10%) + Engagement(10%)")
+    logger.info(f"  Formula v2.0: Industry(40%) + Size(25%) + Seniority(20%) + Intent(7.5%) + Engagement(7.5%)")
     logger.info(f"  Sort Score: (Lead Score x 100) + Recency Bonus -- sorts untouched leads first")
     logger.info(f"  Time: {elapsed / 60:.1f} minutes")
     logger.info("=" * 80)

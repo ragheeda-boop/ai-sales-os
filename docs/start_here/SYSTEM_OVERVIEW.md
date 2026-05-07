@@ -1,6 +1,26 @@
 # SYSTEM_OVERVIEW — AI Sales OS
 
-**Version:** v8.3 | **Date:** 2026-04-18 | **Owner:** Ragheed
+**Version:** v8.5 (Collateral Governance v1.0 — Decision #44) | **Date:** 2026-04-23 | **Owner:** Ragheed
+
+## Commercial Source of Truth (Decision #44, 2026-04-23)
+
+The `Marketing Collateral – Sales & CS Use (2026)` package is the governing commercial source. Everything customer-facing (hooks, proofs, CTAs, sequences, onboarding kits, financing programs, partner offers) traces to it. Internal docs in `docs/collateral_governance/` (14 files, 2,242 lines) define: messaging architecture, persona narratives (Buyer / Supplier / Contractor / Service Provider / RE Developer / CFO Importer / Legal / CEO), 4-layer architecture (Authentication → Legal Governance → Ops Governance → Finance & TCI Governance), 6 canonical pains, 10 approved hooks, 10 approved proof statements, 10 approved CTAs, sequence map, collateral routing map, onboarding communication structure, enablement framework, adoption decision + patch plan.
+
+**Corrected ICP (Decision #44):** Construction + Medical Devices + Medical Services + Manufacturing + FMCG = 100 (primary). Logistics + Wholesale + Import/Export = 80-90 (secondary). Banking + FinTech + Financial Services = 25 (partners, not prospects). Government Administration = 0 (Anti-ICP, hard reject).
+
+**Lead Score weights v2.0:** Industry Fit 40% (dominant) | Size 25% | Seniority 20% | Intent 7.5% | Engagement 7.5%.
+
+**Composer language:** Arabic-first for KSA contacts (every collateral asset is Arabic-first or bilingual). English fallback only on positive Latin signal (title and company name both fully Latin AND email domain has no Saudi indicator).
+
+**Sequence naming:** `SEQ_KSA_{Role}_{Industry}_{Offer}_{Lang}_{Structure}` — 20 canonical slots in `auto_sequence.SEQUENCE_REGISTRY_V2`. Legacy `Building Materials` mappings preserved as fallback until Apollo IDs land.
+
+**Proof Library v2:** PP-001/002/003 (banking/retail) RETIRED. 6 new collateral-anchored proofs (PP-MC-001..006) seeded with `pending_operator_signoff: true` — composer's existing live-mode block prevents render until Ragheed clears each. 6 new impact_anchors seeded (cfo__construction, cfo__medical_devices, coo__manufacturing, legal__construction, ceo__fmcg, procurement__healthcare). Pain seeds: banking-CFO retired; medical-CFO + construction-CEO seeded.
+
+**Anti-ICP guard:** `auto_sequence._is_anti_icp()` hard-blocks banking / fintech / government / financial_services from sequence enrollment regardless of CPS, Lead Tier, or Action Ready. Wired alongside the existing orchestration guard.
+
+**Banned phrases:** composer `BANNED_PHRASES` extended 14→30 with collateral-anchored bans (no "MUHIDE is a bank/fintech," no "powered by blockchain" hooks, no "Customer X said…" placeholders, no "replace your bank" framing — Arabic equivalents included).
+
+
 
 One-page view of what AI Sales OS is, what it does, and how the pieces fit together. For setup steps see `QUICK_START.md`. For the deep reference see `../../CLAUDE.md`.
 

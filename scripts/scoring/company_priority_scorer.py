@@ -493,16 +493,20 @@ def score_company(company: dict, contacts: list) -> Optional[dict]:
             adjusted_weight = weight / total_populated_weight
             cps += value * adjusted_weight
 
-    # ── Sparse-data cap (v8.0) ──────────────────────────────────────
+    # ── Sparse-data cap (v8.0, raised in Phase 0 P0-3 2026-04-20) ───
     # When fewer than 3 components are populated, cap CPS to prevent
-    # single-component weight redistribution from inflating scores.
+    # single-component weight redistribution from over-inflating scores.
     # E.g., Firmographic Fit alone (industry=100, size=100) would
-    # redistribute to CPS=100 → P1, which is too aggressive for a
-    # company with zero engagement or contact signals.
+    # redistribute to CPS=100 → P1, too aggressive for a company with
+    # zero engagement or contact signals.
     #
-    # With 1 component: max CPS = 65 (can reach P2 but not P1)
-    # With 2 components: max CPS = 80 (can reach P1 with strong signals)
-    SPARSE_DATA_CAPS = {1: 65.0, 2: 80.0}
+    # Phase 0 P0-3 (2026-04-20): caps raised 65→75 and 80→85 so that
+    # strong medical/construction firmographic fit can cross the relaxed
+    # CPS_TIER_P1=60 threshold even with only 1 populated component.
+    #
+    # With 1 component: max CPS = 75 (now reaches P1 when fit is strong)
+    # With 2 components: max CPS = 85 (clear P1 with any 2nd signal)
+    SPARSE_DATA_CAPS = {1: 75.0, 2: 85.0}
     sparse_cap = SPARSE_DATA_CAPS.get(populated_count)
     if sparse_cap is not None and cps > sparse_cap:
         cps = sparse_cap

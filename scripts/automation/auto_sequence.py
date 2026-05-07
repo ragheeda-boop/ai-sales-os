@@ -205,24 +205,122 @@ SENDER_ROTATION = ["ragheed", "ibrahim"]
 _sender_index = 0
 
 # ─── Sequence Mapping ────────────────────────────────────────────────────────
-# Maps (Tier, Role) → Apollo Sequence ID
-# Built from actual Apollo sequences
+# v2.0 (Decision #44, 2026-04-23): Canonical naming convention is now
+#   SEQ_KSA_{Role}_{Industry}_{Offer}_{Lang}_{Structure}
+# matching docs/collateral_governance/08_ready_artifacts/sequence_map.md.
+#
+# build_sequence_name(role, industry, offer, lang) emits the canonical name.
+# SEQUENCE_REGISTRY_V2 is the new (Role, Industry, Offer, Lang) → Apollo ID map.
+# Until the 20 canonical sequences in sequence_map.md are physically created in
+# Apollo, lookups fall back to LEGACY_SEQUENCE_MAP_BUILDING_MATERIALS so
+# enrollment doesn't break in the field. Operator must populate
+# SEQUENCE_REGISTRY_V2 as Apollo sequences land.
 
-SEQUENCE_MAP = {
-    # HOT leads — more aggressive sequences
-    ("HOT", "ceo"): "69a887edb72a4a0019a5824b",           # Building Materials - CEOs/Owner - Risk & Control
-    ("HOT", "cfo"): "69a89267c017cd00151e06f7",           # Building Materials - CFOs/Finance Managers - Risk & Control
-    ("HOT", "sales"): "69b9264ece3973001d8b6862",         # Ragheed - Building Materials - Sales Directors/Managers
-    ("HOT", "legal"): "699da3276f9437002139b817",         # Ragheed - Building Materials - Legal/Compliance
-    ("HOT", "general"): "69a88207cccd68000da7d983",       # Building Materials - CEOs/Owner - Sales Focussed
+# Naming-convention constants — the only canonical pattern going forward.
+SEQ_PREFIX = "SEQ_KSA"
+SEQ_DEFAULT_OFFER = "Core"
+SEQ_DEFAULT_LANG = "AR"
+SEQ_DEFAULT_STRUCTURE = "3E_5D"
 
-    # WARM leads — nurture sequences
-    ("WARM", "ceo"): "69a88207cccd68000da7d983",          # CEOs/Owner - Sales Focussed
-    ("WARM", "cfo"): "69a88c8beeae3f00153a42b5",          # Ibrahim - Building Materials- CFOs/Finance Managers - Sales Focussed
-    ("WARM", "sales"): "69a8960eca0c91000df4f949",        # Building Materials - Sales Directors/Managers (All)
-    ("WARM", "legal"): "69a8c0f7024732001900a315",        # Legal/Compliance
-    ("WARM", "general"): "69a8960eca0c91000df4f949",      # Building Materials - Sales Directors/Managers (All)
+# Canonical industries per Decision #44 ICP (Medical+Construction+Manufacturing+FMCG).
+SEQ_CANONICAL_INDUSTRIES = (
+    "Construction", "MedicalDevices", "MedicalServices",
+    "Manufacturing", "FMCG", "Logistics", "Any",
+)
+
+# Canonical roles for sequence routing.
+SEQ_CANONICAL_ROLES = (
+    "Supplier", "Buyer", "Contractor", "ServiceProvider",
+    "REDeveloper", "CFO", "CEO", "Legal",
+)
+
+# Canonical offer themes from Marketing Collateral 2026.
+SEQ_CANONICAL_OFFERS = (
+    "Core", "OnboardingBuyer", "OnboardingDev",
+    "FinancingSAB", "FinancingTaajeerInvoice", "FinancingTaajeerFleet",
+    "FinancingThimar", "TCI", "InspectionSGS",
+)
+
+
+def build_sequence_name(role: str, industry: str, offer: str = SEQ_DEFAULT_OFFER,
+                        lang: str = SEQ_DEFAULT_LANG, structure: str = SEQ_DEFAULT_STRUCTURE) -> str:
+    """Emit the canonical sequence name per Decision #44.
+
+    Format: SEQ_KSA_{Role}_{Industry}_{Offer}_{Lang}_{Structure}
+    Example: SEQ_KSA_Supplier_Construction_Core_AR_3E_5D
+    """
+    def _capify(v: str) -> str:
+        if not v:
+            return "Any"
+        return "".join(p[:1].upper() + p[1:] for p in v.replace("-", "_").replace(" ", "_").split("_") if p)
+
+    return (
+        f"{SEQ_PREFIX}_{_capify(role)}_{_capify(industry)}_"
+        f"{_capify(offer)}_{lang.upper()}_{structure}"
+    )
+
+
+# SEQUENCE_REGISTRY_V2 — populate as Apollo sequences are created per
+# docs/collateral_governance/08_ready_artifacts/sequence_map.md (20 canonical).
+# Keyed by (role, industry, offer, lang). Empty values mean "not yet created".
+SEQUENCE_REGISTRY_V2: Dict[Tuple[str, str, str, str], Optional[str]] = {
+    # ─── Core outbound (Phase 1 — 10) ───────────────────────────────
+    ("Supplier",         "Construction",     "Core", "AR"): None,
+    ("Supplier",         "MedicalDevices",   "Core", "AR"): None,
+    ("Supplier",         "Manufacturing",    "Core", "AR"): None,
+    ("Supplier",         "FMCG",             "Core", "AR"): None,
+    ("CFO",              "Construction",     "Core", "AR"): None,
+    ("CFO",              "MedicalServices",  "Core", "AR"): None,
+    ("CFO",              "Manufacturing",    "Core", "AR"): None,
+    ("CEO",              "Construction",     "Core", "AR"): None,
+    ("CEO",              "MedicalServices",  "Core", "AR"): None,
+    ("REDeveloper",      "Construction",     "Core", "AR"): None,
+
+    # ─── Onboarding (Phase 1 — 4) ───────────────────────────────────
+    ("Buyer",            "Any",              "OnboardingBuyer", "AR"): None,
+    ("Contractor",       "Construction",     "OnboardingDev",   "AR"): None,
+    ("Supplier",         "Construction",     "OnboardingDev",   "AR"): None,
+    ("ServiceProvider",  "Construction",     "OnboardingDev",   "AR"): None,
+
+    # ─── Financing offers (Phase 1 — 3) ─────────────────────────────
+    ("CFO",              "Any",              "FinancingSAB",            "AR"): None,
+    ("CFO",              "Any",              "FinancingTaajeerInvoice", "AR"): None,
+    ("CFO",              "Any",              "FinancingThimar",         "AR"): None,
+
+    # ─── TCI / SGS / Legal (Phase 1 — 3) ────────────────────────────
+    ("CFO",              "Any",              "TCI",            "AR"): None,
+    ("Supplier",         "Any",              "InspectionSGS",  "AR"): None,
+    ("Legal",            "Construction",     "Core",           "AR"): None,
 }
+
+
+def resolve_sequence_v2(role: str, industry: str, offer: str = "Core",
+                        lang: str = "AR") -> Optional[str]:
+    """Resolve canonical (role, industry, offer, lang) → Apollo sequence ID.
+    Returns None when slot has no Apollo ID yet (caller falls back to legacy)."""
+    return SEQUENCE_REGISTRY_V2.get((role, industry, offer, lang))
+
+
+# ─── Legacy mapping (DEPRECATED, kept until SEQUENCE_REGISTRY_V2 populated) ─
+# These Apollo sequence IDs are real and functional. They were authored under
+# the v1 "Building Materials" naming and predate Decision #44. They WILL be
+# retired once SEQUENCE_REGISTRY_V2 has all 20 canonical Apollo IDs.
+# DO NOT add new entries here — add to SEQUENCE_REGISTRY_V2 instead.
+LEGACY_SEQUENCE_MAP_BUILDING_MATERIALS = {
+    ("HOT", "ceo"): "69a887edb72a4a0019a5824b",
+    ("HOT", "cfo"): "69a89267c017cd00151e06f7",
+    ("HOT", "sales"): "69b9264ece3973001d8b6862",
+    ("HOT", "legal"): "699da3276f9437002139b817",
+    ("HOT", "general"): "69a88207cccd68000da7d983",
+    ("WARM", "ceo"): "69a88207cccd68000da7d983",
+    ("WARM", "cfo"): "69a88c8beeae3f00153a42b5",
+    ("WARM", "sales"): "69a8960eca0c91000df4f949",
+    ("WARM", "legal"): "69a8c0f7024732001900a315",
+    ("WARM", "general"): "69a8960eca0c91000df4f949",
+}
+
+# Keep the old name as an alias so all downstream call sites still resolve.
+SEQUENCE_MAP = LEGACY_SEQUENCE_MAP_BUILDING_MATERIALS
 
 # Fallback sequences if specific mapping not found
 FALLBACK_SEQUENCES = {
@@ -230,22 +328,40 @@ FALLBACK_SEQUENCES = {
     "WARM": "69a8960eca0c91000df4f949",   # Sales Directors/Managers (All)
 }
 
-# ─── Arabic Scope Policy (v0.2 — 2026-04-19) ─────────────────────────────────
-# Step 5 controlled rollout: Arabic language routing is enabled ONLY for the
-# (industry, role) cells that have BOTH live proof and live impact-anchor coverage.
-# All other contacts force English regardless of name/title/country heuristics.
+# ─── Arabic Scope Policy (v2.0 — Decision #44, 2026-04-23) ──────────────────
+# v0.2 → v2.0: banking/retail cells RETIRED (now Anti-ICP). Arabic-enabled
+# cells are now the Medical+Construction+Manufacturing+FMCG cells with the
+# new collateral-anchored proof points (PP-MC-001..PP-MC-006) once Ragheed
+# clears their pending_operator_signoff flags.
 #
-# Currently unlocked live cells (verified 2026-04-19 via composer audit):
-#   - banking : cfo   (PP-001 + impact_anchor:cfo__banking)
-#   - banking : legal (PP-003 + impact_anchor:legal__*)
-#   - retail  : coo   (PP-002 + impact_anchor:coo__retail)
-#
-# To expand: add (industry_bucket, role) tuple ONLY after a new proof point is
-# operator-signed and a matching impact_anchor is unblocked.
+# Until pending sign-off clears, these cells are AUTHORED but not live —
+# composer renders Arabic preview in dry-run, but live sends fall back to
+# English template until proofs are unblocked.
 ARABIC_ENABLED_CELLS = frozenset({
-    ("banking", "cfo"),
-    ("banking", "legal"),
-    ("retail",  "coo"),
+    # Medical / Construction / Manufacturing / FMCG — Decision #44 ICP
+    ("construction",      "cfo"),       # PP-MC-005 + cfo__construction
+    ("construction",      "ceo"),       # PP-MC-002 + PP-MC-003 + cfo__construction
+    ("construction",      "legal"),     # legal__construction + legal__*
+    ("medical_devices",   "cfo"),       # PP-MC-001 + cfo__medical_devices
+    ("medical_practice",  "legal"),     # PP-MC-006
+    ("manufacturing",     "cfo"),       # PP-MC-004 + coo__manufacturing
+    ("manufacturing",     "coo"),       # coo__manufacturing
+    ("consumer_goods",    "ceo"),       # ceo__fmcg
+    ("food_&_beverages",  "ceo"),       # ceo__fmcg
+})
+
+# Cells that are KNOWN Anti-ICP — Arabic and English both blocked. Used by
+# governance validators to short-circuit any sequence enrollment, even via
+# legacy fallback paths.
+ANTI_ICP_CELLS = frozenset({
+    ("banking",            "cfo"),
+    ("banking",            "legal"),
+    ("banking",            "ceo"),
+    ("financial_services", "cfo"),
+    ("financial_services", "ceo"),
+    ("fintech",            "ceo"),
+    ("fintech",            "cfo"),
+    ("government_administration", "any"),
 })
 
 # Apollo Arabic sequence IDs — placeholder scaffold. EMPTY until real Arabic
@@ -703,6 +819,52 @@ def _seq_orchestration_blocked(contact: Dict) -> Tuple[bool, str]:
     return False, ""
 
 
+# ─── Anti-ICP Guard (Decision #44, 2026-04-23) ───────────────────────────────
+# Hard-blocks contacts in Anti-ICP industries (banking, fintech, government)
+# from sequence enrollment, regardless of CPS / Lead Tier / Action Ready.
+# Banks and FinTechs are PARTNERS, not prospects, per Marketing Collateral 2026.
+
+try:
+    from core.constants import ANTI_ICP_INDUSTRIES as _CONSTANTS_ANTI_ICP_INDUSTRIES
+except ImportError:
+    _CONSTANTS_ANTI_ICP_INDUSTRIES = set()
+
+
+def _is_anti_icp(contact: Dict, company_data: Optional[Dict]) -> Tuple[bool, str]:
+    """Return (is_anti_icp: bool, reason: str). Caller must skip enrollment if True."""
+    industry = ((company_data or {}).get("industry") or "").lower().strip()
+    if not industry:
+        return False, ""
+    if industry in _CONSTANTS_ANTI_ICP_INDUSTRIES:
+        return True, f"industry={industry} is hard-Anti-ICP (Decision #44)"
+    role = detect_role_category(contact.get("seniority"), contact.get("title"))
+    bucket = _industry_bucket_for_routing(industry)
+    if (bucket, role) in ANTI_ICP_CELLS:
+        return True, f"({bucket}, {role}) is Anti-ICP cell (Decision #44 — banks/fintechs are partners, not prospects)"
+    return False, ""
+
+
+def _has_live_proof_for_cell(industry: str, role: str) -> bool:
+    """Informational: does proof_library have a live (non-pending, non-retired)
+    proof for (industry, role)? Used for visibility logging only — composer's
+    render-time block enforces the actual gate."""
+    if not COMPOSER_AVAILABLE or composer_get_proof_library is None:
+        return False
+    try:
+        lib = composer_get_proof_library() or {}
+    except Exception:
+        return False
+    pps = lib.get("proof_points") or []
+    ind = (industry or "").lower().strip()
+    rl = (role or "").lower().strip()
+    for p in pps:
+        if p.get("placeholder") or p.get("pending_operator_signoff") or p.get("retired"):
+            continue
+        if (p.get("industry") or "").lower() == ind and (p.get("role") or "").lower() == rl:
+            return True
+    return False
+
+
 # ─── Main ─────────────────────────────────────────────────────────────────────
 
 def main():
@@ -797,6 +959,21 @@ def main():
         if seq_blocked:
             stats["skipped_orchestration_guard"] += 1
             logger.debug(f"  [Orch Guard] {contact['name'][:35]}: {seq_reason}")
+            continue
+
+        # ── Anti-ICP Guard (Decision #44, 2026-04-23) ────────────────────────
+        # Hard-blocks contacts in banking/fintech/government from sequence
+        # enrollment. Banks/FinTechs are partners per Marketing Collateral 2026.
+        cd_for_icp = None
+        for cid in contact.get("company_ids", []):
+            if cid in company_data:
+                cd_for_icp = company_data[cid]
+                break
+        anti_icp, anti_icp_reason = _is_anti_icp(contact, cd_for_icp)
+        if anti_icp:
+            stats.setdefault("skipped_anti_icp", 0)
+            stats["skipped_anti_icp"] += 1
+            logger.info(f"  [Anti-ICP Guard] {contact['name'][:35]}: {anti_icp_reason}")
             continue
 
         # ── Disqualified Guard ─────────────────────────────────────────────

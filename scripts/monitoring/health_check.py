@@ -233,11 +233,15 @@ def check_conversion_health(stats: dict) -> list:
         issues.append(("WARNING", f"[Conversion] {warnings_count} coverage warning(s) — check conversion_dashboard log"))
 
     # ── Outcome capture rate ─────────────────────────────────────────────────
+    # Phase 0 P0-6 (2026-04-20): threshold raised 80% → 90% to align with the
+    # Outcome Loop Enforcement gate. Sales Outcome is now computed automatically
+    # by outcome_tracker.py v2.0 from Call Outcome, so any drop below 90% means
+    # operators are completing tasks without filling Call Outcome → broken loop.
     capture_rate = summary.get("outcome_capture_rate", 100.0)
     tasks_completed = summary.get("tasks_completed", 0)
-    if tasks_completed > 0 and capture_rate < 80:
+    if tasks_completed > 0 and capture_rate < 90:
         issues.append(("WARNING",
-            f"[Conversion] Outcome capture rate {capture_rate}% < 80% — "
+            f"[Conversion] Outcome capture rate {capture_rate}% < 90% (Phase 0 gate) — "
             f"run: python automation/outcome_tracker.py --execute"))
 
     # ── Bottleneck — always surface as INFO ──────────────────────────────────

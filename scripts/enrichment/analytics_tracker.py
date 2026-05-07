@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-AI Sales OS — Analytics Tracker
+AI Sales OS — Analytics Tracker v2.0 (V12 Signal Hierarchy)
 
 Pulls Apollo Analytics data and syncs engagement signals back to Notion.
 Provides real performance data to close the feedback loop.
@@ -10,6 +10,11 @@ Features:
   - Sync sequence engagement data back to contact records
   - Generate weekly analytics summaries
   - Feed data to score_calibrator.py
+  - **V12 v2.0 (2026-04-20):** writes 3 raw signal fields required by the
+    Open-to-Action Engine: Last Opened At (date), Click Signal (checkbox),
+    Last Clicked At (date). Defensive key access — missing Apollo keys
+    skipped silently. Click Target is webhook-sourced (webhook_server /open)
+    and NOT populated here. Downstream: open_intent_scorer.py reads these.
 
 Usage:
     python analytics_tracker.py                    # full sync + report
@@ -45,6 +50,8 @@ from core.constants import (
     FIELD_LAST_CONTACTED, FIELD_CONTACT_RESPONDED,
     FIELD_APOLLO_CONTACT_ID, FIELD_FULL_NAME,
     FIELD_EMAIL_OPEN_COUNT, FIELD_EMAILS_SENT_COUNT, FIELD_EMAILS_REPLIED_COUNT,
+    # V12 v2.0 — Signal Hierarchy raw fields
+    FIELD_LAST_OPENED_AT, FIELD_CLICK_SIGNAL, FIELD_LAST_CLICKED_AT,
 )
 
 # ─── Config ──────────────────────────────────────────────────────────────────
@@ -272,6 +279,126 @@ def fetch_overall_stats(days: int = 30) -> Dict:
     )
 
 
+# ─── V12 v2.0 — Apollo Signal Hierarchy helpers ──────────────────────────────
+#
+# Apollo's `contacts/search` response keys for engagement timestamps and click
+# tracking vary across plan tiers, API versions, and field naming conventions.
+# Rather than hard-coding a single key, we try an ordered list of candidates
+# and use the first non-empty one. Missing keys are skipped silently — they
+# won't raise, won't log ERROR, and won't block the rest of the contact's
+# update. Fields populated here are the RAW signal layer consumed by
+# open_intent_scorer.py v1.0 (V12 Day 2).
+#
+# Click Target (the URL clicked) is intentionally NOT populated here — it is
+# webhook-sourced via webhook_server.py /webhook/open (V12 Day 2). The Apollo
+# `contacts/search` response typically does not expose the click target URL.
+# ─────────────────────────────────────────────────────────────────────────────
+
+_APOLLO_LAST_OPENED_KEYS = [
+    "email_last_opened_at",
+    "contact_last_email_opened_at",
+    "last_email_opened_at",
+    "email_opened_at",
+    "last_activity_at",
+]
+
+_APOLLO_LAST_CLICKED_KEYS = [
+    "email_last_clicked_at",
+    "contact_last_email_clicked_at",
+    "last_email_clicked_at",
+    "email_clicked_at",
+]
+
+_APOLLO_CLICK_COUNT_KEYS = [
+    "email_click_count",
+    "contact_email_click_count",
+    "num_email_clicks",
+]
+
+_APOLLO_CLICK_FLAG_KEYS = [
+    "contact_email_clicked",
+    "email_clicked",
+    "has_clicked_email",
+]
+
+
+def _normalize_iso8601(raw: str) -> Optional[str]:
+    """
+    Accept any Apollo timestamp string and return an ISO-8601 string Notion's
+    date.start accepts. Apollo typically returns "2024-03-15T10:30:00.000Z"
+    or "2024-03-15T10:30:00+00:00" — both are already Notion-acceptable.
+    Returns None on parse failure. Never raises.
+    """
+    if not raw or not isinstance(raw, str):
+        return None
+    s = raw.strip()
+    if not s:
+        return None
+    # Try parsing to validate; fall back to raw string if Apollo gave us something
+    # already-valid that our parser can't handle.
+    try:
+        # datetime.fromisoformat chokes on trailing "Z" in Python 3.10 — normalize.
+        probe = s.replace("Z", "+00:00") if s.endswith("Z") else s
+        dt = datetime.fromisoformat(probe)
+        # Round-trip through isoformat to get a clean Notion-safe representation.
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.isoformat()
+    except (ValueError, TypeError):
+        # Apollo sent something non-standard. Best-effort: return raw if it looks
+        # roughly ISO-ish; otherwise None so we don't write garbage to Notion.
+        if len(s) >= 10 and s[4] == "-" and s[7] == "-":
+            return s
+        return None
+
+
+def _extract_apollo_timestamp(ac: Dict, keys: List[str]) -> Optional[str]:
+    """
+    Try each key in order; return the first non-empty normalized ISO-8601.
+    Returns None if no key yields a usable value. Never raises.
+    """
+    if not isinstance(ac, dict):
+        return None
+    for k in keys:
+        val = ac.get(k)
+        if val:
+            normalized = _normalize_iso8601(val)
+            if normalized:
+                return normalized
+    return None
+
+
+def _extract_apollo_click_signal(ac: Dict) -> bool:
+    """
+    Detect whether Apollo says this contact has clicked any tracked link.
+    True if ANY of:
+      - an explicit boolean click flag is True
+      - a click-count field is > 0
+      - a last-clicked timestamp is populated
+    Never raises — any exception = no signal detected.
+    """
+    if not isinstance(ac, dict):
+        return False
+    # Explicit flags
+    for k in _APOLLO_CLICK_FLAG_KEYS:
+        val = ac.get(k)
+        if val is True:
+            return True
+    # Count-based
+    for k in _APOLLO_CLICK_COUNT_KEYS:
+        val = ac.get(k)
+        try:
+            if val is not None and int(val) > 0:
+                return True
+        except (TypeError, ValueError):
+            continue
+    # Timestamp-based (having a click timestamp implies at least one click)
+    for k in _APOLLO_LAST_CLICKED_KEYS:
+        if ac.get(k):
+            return True
+    return False
+
+
 # ─── Sync Engagement to Notion ──────────────────────────────────────────────
 
 def sync_engagement_to_notion(dry_run: bool = False) -> Dict:
@@ -390,6 +517,28 @@ def sync_engagement_to_notion(dry_run: bool = False) -> Dict:
                 # Check sent
                 if ac.get("contact_email_sent") and not contact["current_sent"]:
                     updates[FIELD_EMAIL_SENT] = {"checkbox": True}
+
+                # ── V12 v2.0 — Signal Hierarchy raw fields ─────────────────
+                # Pull Apollo engagement timestamps + click signal with defensive
+                # key access. Apollo key names vary by plan tier — we try the
+                # most common names and silently skip anything missing.
+                _last_opened = _extract_apollo_timestamp(ac, _APOLLO_LAST_OPENED_KEYS)
+                if _last_opened:
+                    updates[FIELD_LAST_OPENED_AT] = {"date": {"start": _last_opened}}
+                    stats.setdefault("v12_last_opened_written", 0)
+                    stats["v12_last_opened_written"] += 1
+
+                _click_detected = _extract_apollo_click_signal(ac)
+                if _click_detected:
+                    updates[FIELD_CLICK_SIGNAL] = {"checkbox": True}
+                    stats.setdefault("v12_click_signal_written", 0)
+                    stats["v12_click_signal_written"] += 1
+
+                _last_clicked = _extract_apollo_timestamp(ac, _APOLLO_LAST_CLICKED_KEYS)
+                if _last_clicked:
+                    updates[FIELD_LAST_CLICKED_AT] = {"date": {"start": _last_clicked}}
+                    stats.setdefault("v12_last_clicked_written", 0)
+                    stats["v12_last_clicked_written"] += 1
 
                 # Update outreach status if changed
                 if new_outreach != contact["outreach_status"]:

@@ -1,8 +1,12 @@
-# AI Sales OS v8.4 — Apollo Net-New Prospecting Engine v2.0
+# AI Sales OS v8.5 — Collateral Governance v1.0
 
 **Apollo + Notion + Python + GitHub Actions** — Autonomous Sales Operating System.
 
-45,086 contacts | 15,407 companies | **66 production scripts** | **12 modules** | Decision Layer v7.0 | Activation-First Mode | Pipeline Orchestration v1.0 | Channel Router v1.0 | **Net-New Prospecting v2.0** | HOT Escalation Layer | Revenue Memory | Operator Control Layer | Self-learning scoring | Live Dashboard
+45,086 contacts | 15,407 companies | **66 production scripts** | **12 modules** | Decision Layer v7.0 | Activation-First Mode | Pipeline Orchestration v1.0 | Channel Router v1.0 | Net-New Prospecting v2.0 | HOT Escalation | Revenue Memory | Operator Control Layer | **Collateral Governance v1.0 (Decision #44)** | Self-learning scoring | Live Dashboard
+
+## Commercial Source of Truth
+
+The Marketing Collateral 2026 package is the governing commercial source for all customer-facing messaging. ICP is **Construction + Medical (Devices/Services) + Manufacturing + FMCG = 100**; banking/fintech demoted to 25 (partners, not prospects); government_administration = 0 (Anti-ICP). Industry Fit weight is dominant (40%) in Lead Score. Composer is Arabic-first for KSA contacts. Anti-ICP guard hard-blocks banks/fintechs from sequence enrollment. See `docs/collateral_governance/` (14 files, 2,242 lines) for the full source of truth — registry, messaging architecture, gap analysis, operating model, sequence map, collateral routing map, proof library v2 seed, pain hypothesis seeds, adoption decision + project patch plan.
 
 [![Daily Pipeline](https://github.com/ragheeda-boop/ai-sales-os/actions/workflows/daily_sync.yml/badge.svg)](https://github.com/ragheeda-boop/ai-sales-os/actions/workflows/daily_sync.yml)
 

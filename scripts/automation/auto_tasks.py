@@ -1,11 +1,21 @@
 #!/usr/bin/env python3
 """
-AI Sales OS — Action Engine v3.0 (CPS-Driven, Company-Centric)
+AI Sales OS — Action Engine v4.0 (V12 Open Intent Gated)
 
-Creates tasks in Notion at the COMPANY level using CPS Priority Tier.
-Replaces Lead Tier (HOT/WARM/COLD) with Priority Tier (P1/P2/P3).
+Creates tasks in Notion at the COMPANY level using CPS Priority Tier,
+plus CONTACT-level "Open-Intent" tasks driven by the V12 Signal Hierarchy.
 
-v3.0 Changes (CPS-Driven):
+v4.0 Changes (V12 Signal Hierarchy — Day 3, 2026-04-20):
+- New Step 7: Open Intent Engine — picks up contacts whose open/click
+  engagement has fired Open Intent Tier L2/L3/L4 or Multi-Open Triggered,
+  and creates a per-contact task within 2h/4h/24h SLA.
+- Channel derives from `Recommended Next Channel` (Call/WhatsApp/Email/LinkedIn)
+  so a hot opener routes to the right channel automatically.
+- Per-contact dedup with a 72h window — one Open-Intent task per contact
+  per 3-day rolling window, regardless of whether other tasks exist.
+- All existing v3.0 paths (CPS, Legacy Fallback, Channel Rules 1/2/3) unchanged.
+
+v3.0 Changes (CPS-Driven — retained):
 - Task routing driven by Company Priority Score (CPS) Priority Tier
 - P1 → Urgent Call / Strategic Email (based on AI Action Type)
 - P2 → Follow-up / Scheduled Call (based on AI Action Type)
@@ -14,10 +24,12 @@ v3.0 Changes (CPS-Driven):
 - Fallback to Lead Score-based rules when CPS not yet computed
 
 Usage:
-    python auto_tasks.py                    # create tasks for all eligible companies
+    python auto_tasks.py                    # create tasks for all eligible companies + open-intent
     python auto_tasks.py --dry-run          # show what would be created without writing
     python auto_tasks.py --limit 20         # limit to first N companies (for testing)
     python auto_tasks.py --mark-overdue     # only check and log overdue tasks
+    python auto_tasks.py --skip-open-intent # run v3.0 only (no Step 7)
+    python auto_tasks.py --only-open-intent # run Step 7 only (skip CPS + Rule 3)
 """
 import sys as _sys, os as _os; _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
 import os
@@ -83,6 +95,15 @@ from core.constants import (
     EXEC_MODE_PAUSED, EXEC_MODE_MANUAL,
     CHANNEL_EMAIL, CHANNEL_WHATSAPP, CHANNEL_PHONE,
     CONFLICT_STATUS_MULTI_SRC, CONFLICT_STATUS_UNDER_REVIEW,
+    # V12 Signal Hierarchy — Open-to-Action Engine (v4.0)
+    FIELD_LAST_OPENED_AT, FIELD_CLICK_SIGNAL, FIELD_LAST_CLICKED_AT,
+    FIELD_CLICK_TARGET,
+    FIELD_OPEN_INTENT_TIER, FIELD_OPEN_INTENT_SCORE,
+    FIELD_SILENT_INTEREST, FIELD_MULTI_OPEN_TRIGGERED,
+    FIELD_RECOMMENDED_NEXT_CHANNEL,
+    OPEN_INTENT_TIER_L0, OPEN_INTENT_TIER_L1, OPEN_INTENT_TIER_L2,
+    OPEN_INTENT_TIER_L3, OPEN_INTENT_TIER_L4,
+    CHANNEL_CALL, CHANNEL_LINKEDIN,
 )
 
 # ── AI Priority → Task Priority map ──
@@ -216,6 +237,98 @@ WHATSAPP_FOLLOWUP_RULE = {
     "title_template": "💬 WA FOLLOW-UP: {company} — {name}",
     "expected_outcome": "Send WhatsApp — contact opened email but hasn't replied",
 }
+
+# ─── V12 Open Intent Rules (v4.0 — Signal Hierarchy Day 3) ───────────────────
+# Triggered by open_intent_scorer.py outputs. Routes per-contact tasks with
+# SLA driven by Open Intent Tier and channel driven by Recommended Next Channel.
+#
+# Tier → SLA + Priority:
+#   L4 (declared / click)     → Critical, 2h
+#   L3 (urgent signal)        → Critical, 4h
+#   L2 (active interest)      → High,     24h
+#   Multi-Open Triggered only → High,     8h  (flag fires at opens>=3 even if tier < L2)
+#
+# Task Type derives from Recommended Next Channel:
+#   Call     → "Open-Intent Call"
+#   WhatsApp → "Open-Intent WhatsApp"
+#   Email    → "Open-Intent Email"
+#   LinkedIn → "Open-Intent LinkedIn"
+#   (missing) → "Open-Intent Call" (default)
+
+OPEN_INTENT_SLA = {
+    OPEN_INTENT_TIER_L4: 2,
+    OPEN_INTENT_TIER_L3: 4,
+    OPEN_INTENT_TIER_L2: 24,
+    "MULTI_OPEN": 8,   # Multi-Open Triggered but tier < L2
+}
+
+OPEN_INTENT_PRIORITY = {
+    OPEN_INTENT_TIER_L4: "Critical",
+    OPEN_INTENT_TIER_L3: "Critical",
+    OPEN_INTENT_TIER_L2: "High",
+    "MULTI_OPEN": "High",
+}
+
+# Channel → (task_type, action, icon) for Open-Intent tasks
+OPEN_INTENT_CHANNEL_MAP = {
+    CHANNEL_CALL:     ("Open-Intent Call",     "CALL",     "📞"),
+    CHANNEL_WHATSAPP: ("Open-Intent WhatsApp", "WHATSAPP", "💬"),
+    CHANNEL_EMAIL:    ("Open-Intent Email",    "EMAIL",    "✉️"),
+    CHANNEL_LINKEDIN: ("Open-Intent LinkedIn", "LINKEDIN", "🔗"),
+}
+
+# Default channel when Recommended Next Channel is empty
+OPEN_INTENT_DEFAULT_CHANNEL = CHANNEL_CALL
+
+# Dedup window — one Open-Intent task per contact per 72 hours
+OPEN_INTENT_DEDUP_HOURS = 72
+
+# All task_types that count as "Open-Intent" for dedup purposes
+OPEN_INTENT_TASK_TYPES = {spec[0] for spec in OPEN_INTENT_CHANNEL_MAP.values()}
+
+
+def get_open_intent_rule(tier: str, multi_open_triggered: bool,
+                         recommended_channel: str) -> Optional[Dict]:
+    """Build an Open-Intent task rule from V12 signal fields.
+
+    Gate: tier ∈ {L2, L3, L4} OR multi_open_triggered=True.
+    Returns None if the contact doesn't qualify (L0/L1 and no multi-open flag).
+    """
+    tier = (tier or "").strip()
+    recommended_channel = (recommended_channel or "").strip()
+
+    # Decide which SLA bucket to use
+    if tier in OPEN_INTENT_SLA:
+        sla_key = tier
+    elif multi_open_triggered:
+        sla_key = "MULTI_OPEN"
+    else:
+        return None  # L0/L1 without multi-open → no Open-Intent task
+
+    sla_hours = OPEN_INTENT_SLA[sla_key]
+    priority = OPEN_INTENT_PRIORITY[sla_key]
+
+    # Resolve channel from Recommended Next Channel (scorer output)
+    channel = recommended_channel if recommended_channel in OPEN_INTENT_CHANNEL_MAP \
+        else OPEN_INTENT_DEFAULT_CHANNEL
+    task_type, action, icon = OPEN_INTENT_CHANNEL_MAP[channel]
+
+    # Tier label used in title (L4 / L3 / L2 / MO for multi-open fallback)
+    tier_label = tier if tier in OPEN_INTENT_SLA else "MO"
+
+    return {
+        "tier": tier_label,
+        "priority": priority,
+        "task_type": task_type,
+        "action": action,
+        "channel": channel,
+        "sla_hours": sla_hours,
+        "title_template": icon + " OPEN " + tier_label + ": {company} — {name}",
+        "expected_outcome": (
+            "Reach out within " + str(sla_hours) + "h — contact is actively engaging "
+            "(Open Intent " + tier_label + " via " + channel + ")"
+        ),
+    }
 
 
 def select_contact_channel(contact: Dict) -> Optional[str]:
@@ -427,6 +540,13 @@ def extract_contact_info(page: Dict) -> Dict:
         "execution_mode":    get_select(FIELD_EXECUTION_MODE),
         "preferred_channel": get_select(FIELD_PREFERRED_CHANNEL),
         "conflict_status":   get_select(FIELD_CONFLICT_STATUS),
+        # V12 Open Intent signals (v4.0 — Day 3 Signal Hierarchy)
+        "open_intent_tier":         get_select(FIELD_OPEN_INTENT_TIER),
+        "open_intent_score":        get_number(FIELD_OPEN_INTENT_SCORE),
+        "silent_interest":          get_checkbox(FIELD_SILENT_INTEREST),
+        "multi_open_triggered":     get_checkbox(FIELD_MULTI_OPEN_TRIGGERED),
+        "recommended_next_channel": get_select(FIELD_RECOMMENDED_NEXT_CHANNEL),
+        "last_opened_at":           (props.get(FIELD_LAST_OPENED_AT, {}).get("date") or {}).get("start", "") if props.get(FIELD_LAST_OPENED_AT) else "",
     }
 
 
@@ -958,6 +1078,244 @@ def fetch_opened_no_reply_contacts() -> List[Dict]:
     return results
 
 
+# ─── V12 Open Intent Engine (v4.0) ──────────────────────────────────────────
+
+def fetch_open_intent_contacts() -> List[Dict]:
+    """
+    V12 Signal Hierarchy — fetch contacts whose engagement has fired Open Intent.
+
+    Qualifies when ANY of:
+      - Open Intent Tier ∈ {L2, L3, L4}
+      - Multi-Open Triggered = True
+
+    Must also be Action Ready (so scoring has already vetted them) and not replied
+    yet (replies are handled by Reply Intelligence, not by Open Intent).
+    """
+    results = []
+    cursor = None
+
+    while True:
+        body = {
+            "page_size": 100,
+            "filter": {
+                "and": [
+                    {"property": FIELD_ACTION_READY, "checkbox": {"equals": True}},
+                    {"property": FIELD_REPLIED, "checkbox": {"equals": False}},
+                    {
+                        "or": [
+                            {"property": FIELD_OPEN_INTENT_TIER, "select":
+                                {"equals": OPEN_INTENT_TIER_L4}},
+                            {"property": FIELD_OPEN_INTENT_TIER, "select":
+                                {"equals": OPEN_INTENT_TIER_L3}},
+                            {"property": FIELD_OPEN_INTENT_TIER, "select":
+                                {"equals": OPEN_INTENT_TIER_L2}},
+                            {"property": FIELD_MULTI_OPEN_TRIGGERED, "checkbox":
+                                {"equals": True}},
+                        ]
+                    },
+                ]
+            },
+            "sorts": [{"property": FIELD_OPEN_INTENT_SCORE, "direction": "descending"}],
+        }
+        if cursor:
+            body["start_cursor"] = cursor
+
+        rate_limiter.wait()
+        try:
+            resp = notion_request(
+                "POST",
+                f"{NOTION_BASE_URL}/databases/{NOTION_DATABASE_ID_CONTACTS}/query",
+                json=body,
+            )
+            data = resp.json()
+        except Exception as e:
+            logger.error(f"Error fetching Open Intent contacts: {e}")
+            break
+
+        results.extend(data.get("results", []))
+        if not data.get("has_more"):
+            break
+        cursor = data.get("next_cursor")
+
+    logger.info(f"Found {len(results)} contacts with active Open Intent (V12 Step 7)")
+    return results
+
+
+def get_recent_open_intent_tasks_by_contact() -> Dict[str, Set[str]]:
+    """
+    72h contact-level dedup for Open-Intent tasks.
+
+    Returns: { contact_page_id: set(task_types_open_or_recent) }
+
+    Includes BOTH currently-open tasks AND tasks created in the last OPEN_INTENT_DEDUP_HOURS
+    even if they've already been completed — so a freshly-closed task doesn't immediately
+    re-fire from the same multi-open engagement window.
+    """
+    if not NOTION_DATABASE_ID_TASKS:
+        logger.warning("NOTION_DATABASE_ID_TASKS not set — skipping Open Intent dedup")
+        return {}
+
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=OPEN_INTENT_DEDUP_HOURS)
+    cutoff_iso = cutoff.isoformat()
+
+    contact_tasks: Dict[str, Set[str]] = defaultdict(set)
+    cursor = None
+
+    # Only pull tasks whose task_type is one of the Open-Intent task types.
+    # We cannot filter on created_time via the select property, so we use the built-in
+    # "created_time" (not a user property — use `timestamp` filter).
+    task_type_or = [
+        {"property": FIELD_TASK_TYPE, "select": {"equals": tt}}
+        for tt in OPEN_INTENT_TASK_TYPES
+    ]
+
+    while True:
+        body = {
+            "page_size": 100,
+            "filter": {
+                "and": [
+                    {"or": task_type_or},
+                    {
+                        "timestamp": "created_time",
+                        "created_time": {"on_or_after": cutoff_iso},
+                    },
+                ]
+            },
+        }
+        if cursor:
+            body["start_cursor"] = cursor
+
+        rate_limiter.wait()
+        try:
+            resp = notion_request(
+                "POST",
+                f"{NOTION_BASE_URL}/databases/{NOTION_DATABASE_ID_TASKS}/query",
+                json=body,
+            )
+            data = resp.json()
+        except Exception as e:
+            logger.error(f"Error fetching recent Open-Intent tasks: {e}")
+            break
+
+        for page in data.get("results", []):
+            props = page.get("properties", {})
+            contact_rel = props.get(FIELD_TASK_CONTACT, {}).get("relation", [])
+            task_type_sel = props.get(FIELD_TASK_TYPE, {}).get("select")
+            task_type = task_type_sel.get("name") if task_type_sel else None
+            if not task_type:
+                continue
+            for rel in contact_rel:
+                cid = rel.get("id")
+                if cid:
+                    contact_tasks[cid].add(task_type)
+
+        if not data.get("has_more"):
+            break
+        cursor = data.get("next_cursor")
+
+    logger.info(
+        f"  Open-Intent dedup: {len(contact_tasks)} contacts with tasks in last "
+        f"{OPEN_INTENT_DEDUP_HOURS}h"
+    )
+    return dict(contact_tasks)
+
+
+def create_open_intent_task(
+    contact_info: Dict,
+    rule: Dict,
+    company_owner: Optional[str],
+) -> Optional[str]:
+    """
+    Create a per-contact Open-Intent task.
+
+    Distinct from create_company_task: Open-Intent is CONTACT-level (one contact's
+    engagement is the trigger), not COMPANY-level. Dedup is per-contact per task-type
+    over a 72h window.
+    """
+    if not NOTION_DATABASE_ID_TASKS:
+        logger.error("NOTION_DATABASE_ID_TASKS not set!")
+        return None
+
+    due_date = (datetime.now(timezone.utc) + timedelta(hours=rule["sla_hours"])).strftime("%Y-%m-%d")
+    company_name = contact_info.get("company_name") or "Unknown"
+    title = rule["title_template"].format(
+        name=contact_info["name"], company=company_name
+    )
+
+    # Build Open-Intent context block
+    tier = contact_info.get("open_intent_tier", "") or "—"
+    score = contact_info.get("open_intent_score", 0) or 0
+    opens = contact_info.get("email_open_count", 0) or 0
+    multi = contact_info.get("multi_open_triggered", False)
+    silent = contact_info.get("silent_interest", False)
+    recommended = contact_info.get("recommended_next_channel", "") or rule["channel"]
+    last_opened = contact_info.get("last_opened_at", "") or "—"
+
+    context_lines = [
+        f"V12 Open Intent Signal — Contact: {contact_info['name']} @ {company_name}",
+        f"Tier: {tier} | Score: {score:.0f} | Opens: {opens} | "
+        f"Multi-Open: {'Yes' if multi else 'No'} | Silent Interest: {'Yes' if silent else 'No'}",
+        f"Recommended Channel: {recommended} | SLA: {rule['sla_hours']}h | "
+        f"Last Opened: {last_opened}",
+        "",
+        f"Lead Score: {contact_info.get('score', 0):.0f} | "
+        f"Tier: {contact_info.get('tier') or '—'} | "
+        f"Seniority: {contact_info.get('seniority') or '—'}",
+    ]
+    context = "\n".join(context_lines)[:2000]
+
+    description_body = (
+        f"V12 Signal Hierarchy — Open Intent fired for {contact_info['name']}. "
+        f"Engagement window shows the contact is actively reading emails. "
+        f"Reach out via {rule['channel']} within {rule['sla_hours']}h. "
+        f"Tier={tier}, Score={score:.0f}, Opens={opens}, Multi-Open={multi}."
+    )[:1990]
+
+    task_owner = company_owner or contact_info.get("contact_owner") or None
+    owner_source = "Company Primary" if company_owner else "Contact Owner"
+
+    props = {
+        FIELD_TASK_TITLE: {"title": [{"text": {"content": title[:300]}}]},
+        FIELD_TASK_PRIORITY: {"select": {"name": rule["priority"]}},
+        FIELD_TASK_STATUS: {"status": {"name": "Not Started"}},
+        FIELD_TASK_DUE_DATE: {"date": {"start": due_date}},
+        FIELD_TASK_TYPE: {"select": {"name": rule["task_type"]}},
+        FIELD_TASK_CONTEXT: {"rich_text": [{"text": {"content": context}}]},
+        FIELD_TASK_DESCRIPTION: {"rich_text": [{"text": {"content": description_body}}]},
+        FIELD_TASK_EXPECTED_OUTCOME: {"rich_text": [{"text": {"content": rule["expected_outcome"]}}]},
+        FIELD_TASK_AUTO_CREATED: {"checkbox": True},
+        FIELD_TASK_AUTOMATION_TYPE: {"select": {"name": "Open Intent"}},
+        FIELD_TASK_TRIGGER_RULE: {"rich_text": [{"text": {"content":
+            f"V12 Open Intent v4.0: {rule.get('tier', 'N/A')} — "
+            f"{rule['task_type']} — channel={rule['channel']}"
+        }}]},
+        FIELD_TASK_CONTACT: {"relation": [{"id": contact_info["page_id"]}]},
+    }
+
+    # Link to company when available
+    company_ids = contact_info.get("company_ids") or []
+    if company_ids:
+        props[FIELD_TASK_COMPANY] = {"relation": [{"id": company_ids[0]}]}
+
+    if task_owner:
+        props[FIELD_TASK_OWNER] = {"select": {"name": task_owner}}
+    if owner_source:
+        props[FIELD_OWNER_SOURCE] = {"select": {"name": owner_source}}
+
+    rate_limiter.wait()
+    try:
+        resp = notion_request(
+            "POST",
+            f"{NOTION_BASE_URL}/pages",
+            json={"parent": {"database_id": NOTION_DATABASE_ID_TASKS}, "properties": props},
+        )
+        result = resp.json()
+        return result.get("id")
+    except Exception as e:
+        logger.error(f"Error creating Open-Intent task for {contact_info['name']}: {e}")
+        return None
+
+
 # ─── Mark Overdue Tasks ──────────────────────────────────────────────────────
 
 def mark_overdue_tasks():
@@ -1005,14 +1363,27 @@ def mark_overdue_tasks():
 # ─── Main ────────────────────────────────────────────────────────────────────
 
 def main():
-    parser = argparse.ArgumentParser(description="AI Sales OS — Action Engine v2.0 (Company-Centric)")
+    parser = argparse.ArgumentParser(
+        description="AI Sales OS — Action Engine v4.0 (V12 Open Intent Gated)"
+    )
     parser.add_argument("--dry-run", action="store_true", help="Show what would be created without writing")
     parser.add_argument("--limit", type=int, default=None, help="Limit to first N companies")
     parser.add_argument("--mark-overdue", action="store_true", help="Only check and mark overdue tasks")
+    parser.add_argument("--skip-open-intent", action="store_true",
+                        help="Skip Step 7 (V12 Open Intent) — run v3.0 paths only")
+    parser.add_argument("--only-open-intent", action="store_true",
+                        help="Run Step 7 only (skip CPS + Rule 3) — surgical Open-Intent backfill")
     args = parser.parse_args()
 
+    if args.skip_open_intent and args.only_open_intent:
+        parser.error("--skip-open-intent and --only-open-intent are mutually exclusive")
+
     logger.info("=" * 70)
-    logger.info(f"ACTION ENGINE v2.0 (Company-Centric) | Dry Run: {args.dry_run} | Limit: {args.limit or 'ALL'}")
+    logger.info(
+        f"ACTION ENGINE v4.0 (V12 Open Intent Gated) | "
+        f"Dry Run: {args.dry_run} | Limit: {args.limit or 'ALL'} | "
+        f"Open-Intent: {'only' if args.only_open_intent else ('skip' if args.skip_open_intent else 'yes')}"
+    )
     logger.info("=" * 70)
 
     start_time = time.time()
@@ -1025,13 +1396,53 @@ def main():
         logger.info("--mark-overdue flag set, done.")
         return
 
-    # Step 1: Fetch ALL actionable contacts
-    logger.info("Step 1: Fetching Action Ready contacts...")
-    raw_contacts = fetch_actionable_contacts()
+    # Unified stats dict — initialized up-front so summary always works,
+    # even when Steps 1-6 are skipped (--only-open-intent).
+    stats = {
+        # v3.0 counters
+        "companies_processed": 0,
+        "tasks_created": 0,
+        "skipped_open_task": 0,
+        "skipped_no_company": 0,
+        "skipped_p3_no_task": 0,
+        "skipped_ai_action_none": 0,
+        "skipped_orchestration_guard": 0,
+        "cps_driven": 0,
+        "legacy_fallback": 0,
+        "ai_overrides_applied": 0,
+        "errors": 0,
+        "contacts_covered": 0,
+        "p1_tasks": 0,
+        "p2_tasks": 0,
+        # v4.0 Open Intent counters (Step 7)
+        "open_intent_tasks_created": 0,
+        "open_intent_skipped_dedup": 0,
+        "open_intent_skipped_no_rule": 0,
+        "open_intent_skipped_orch": 0,
+        "open_intent_errors": 0,
+        "open_intent_l4": 0,
+        "open_intent_l3": 0,
+        "open_intent_l2": 0,
+        "open_intent_multi_open": 0,
+    }
 
-    if not raw_contacts:
-        logger.info("No Action Ready contacts found. Done!")
-        return
+    # Caches used by Step 7 when Steps 1-6 have run; otherwise built on-demand in Step 7
+    company_owner_cache: Dict[str, Optional[str]] = {}
+
+    if args.only_open_intent:
+        logger.info("--only-open-intent flag set, skipping Steps 1-6 (CPS + Rule 3).")
+        raw_contacts = []
+    else:
+        # Step 1: Fetch ALL actionable contacts
+        logger.info("Step 1: Fetching Action Ready contacts...")
+        raw_contacts = fetch_actionable_contacts()
+
+    # Gate Steps 2-6: only run if we actually have v3.0 contacts to process.
+    # Step 7 (Open Intent) runs independently and has its own fetch.
+    run_v3_steps = bool(raw_contacts) and not args.only_open_intent
+
+    if not run_v3_steps and not args.only_open_intent:
+        logger.info("No Action Ready contacts found. Skipping Steps 2-6.")
 
     # Step 2: Extract info and filter
     logger.info("Step 2: Extracting contact info and filtering...")
@@ -1075,13 +1486,17 @@ def main():
     logger.info(f"  {len(company_groups)} unique companies")
 
     # Step 4: Get companies with existing open tasks (company-level dedup)
-    logger.info("Step 4: Checking existing open tasks (company-level dedup)...")
-    open_company_tasks = get_companies_with_open_tasks()
+    # Gated: skip the expensive tasks-DB scan when --only-open-intent
+    if run_v3_steps:
+        logger.info("Step 4: Checking existing open tasks (company-level dedup)...")
+        open_company_tasks = get_companies_with_open_tasks()
+    else:
+        open_company_tasks = {}
 
     # Step 4b: Preload ALL company data in ONE PASS (owners + AI + CPS)
     logger.info("Step 4b: Preloading company data (single-pass: owners + AI + CPS)...")
     all_company_ids = {cid for cid in company_groups.keys() if cid != "NO_COMPANY"}
-    company_owner_cache: Dict[str, Optional[str]] = {}
+    # company_owner_cache was declared up-front in main() — just populate it here
     company_ai_cache: Dict[str, Dict] = {}
     company_cps_cache: Dict[str, Dict] = {}
 
@@ -1149,22 +1564,8 @@ def main():
 
     # Step 5: Create ONE task per company (CPS-driven v3.0)
     logger.info("Step 5: Creating company-level tasks (CPS-driven v3.0)...")
-    stats = {
-        "companies_processed": 0,
-        "tasks_created": 0,
-        "skipped_open_task": 0,
-        "skipped_no_company": 0,
-        "skipped_p3_no_task": 0,
-        "skipped_ai_action_none": 0,
-        "skipped_orchestration_guard": filtered_orch,   # v1.0 cross-pipeline guard
-        "cps_driven": 0,
-        "legacy_fallback": 0,
-        "ai_overrides_applied": 0,
-        "errors": 0,
-        "contacts_covered": 0,
-        "p1_tasks": 0,
-        "p2_tasks": 0,
-    }
+    # stats was initialized up-front in main() — just carry over orchestration guard count
+    stats["skipped_orchestration_guard"] = filtered_orch
 
     companies_processed = 0
     for company_id, company_contacts in company_groups.items():
@@ -1309,13 +1710,18 @@ def main():
             stats["errors"] += 1
 
     # ── Step 6: WhatsApp Follow-up for opened-no-reply contacts (Rule 3) ──────
-    logger.info("Step 6: WhatsApp follow-up for opened-no-reply contacts (Rule 3)...")
     wa_created = 0
     wa_skipped_task = 0
     wa_skipped_no_phone = 0
     wa_errors = 0
 
-    opened_no_reply_pages = fetch_opened_no_reply_contacts()
+    if args.only_open_intent:
+        logger.info("Step 6: SKIPPED (--only-open-intent).")
+        opened_no_reply_pages = []
+    else:
+        logger.info("Step 6: WhatsApp follow-up for opened-no-reply contacts (Rule 3)...")
+        opened_no_reply_pages = fetch_opened_no_reply_contacts()
+
     for page in opened_no_reply_pages:
         info = extract_contact_info(page)
 
@@ -1370,10 +1776,124 @@ def main():
     stats["whatsapp_followups_created"] = wa_created
     stats["tasks_created"] += wa_created  # include in total
 
+    # ── Step 7: V12 Open Intent Engine (v4.0 — additive, per-contact) ─────────
+    # Fires Open-Intent tasks for contacts whose engagement has crossed the
+    # Signal Hierarchy thresholds (Tier L2/L3/L4 or Multi-Open Triggered).
+    # Purely additive — v3.0 paths above are untouched.
+    if args.skip_open_intent:
+        logger.info("Step 7: SKIPPED (--skip-open-intent).")
+    else:
+        logger.info("Step 7: V12 Open Intent — fetching signal-hierarchy contacts...")
+        oi_raw = fetch_open_intent_contacts()
+
+        if not oi_raw:
+            logger.info("  No contacts with active Open Intent — Step 7 done.")
+        else:
+            # 72h per-contact dedup across Open-Intent task types
+            oi_dedup = get_recent_open_intent_tasks_by_contact()
+
+            oi_created = 0
+            for page in oi_raw:
+                try:
+                    info = extract_contact_info(page)
+                except Exception as e:
+                    logger.error(f"  [OI] extract_contact_info failed: {e}")
+                    stats["open_intent_errors"] += 1
+                    continue
+
+                # Never fire on DNC / blocked outreach (belt-and-suspenders —
+                # fetch filter already excludes replied).
+                if info["dnc"] or info["outreach_status"] in OUTREACH_BLOCKED:
+                    continue
+
+                # Pipeline Orchestration Guard — skip non-Apollo-owned pipelines
+                blocked, block_reason = _is_orchestration_blocked(info)
+                if blocked:
+                    stats["open_intent_skipped_orch"] += 1
+                    logger.debug(
+                        f"  [OI Orch Guard] Skipping {info['name'][:35]}: {block_reason}"
+                    )
+                    continue
+
+                # Resolve rule from Tier + Multi-Open + Recommended Channel
+                rule = get_open_intent_rule(
+                    tier=info.get("open_intent_tier") or "",
+                    multi_open_triggered=bool(info.get("multi_open_triggered")),
+                    recommended_channel=info.get("recommended_next_channel") or "",
+                )
+                if not rule:
+                    stats["open_intent_skipped_no_rule"] += 1
+                    continue
+
+                # Contact-level dedup: one Open-Intent task per contact per
+                # task_type per OPEN_INTENT_DEDUP_HOURS window
+                contact_pid = info["page_id"]
+                already = oi_dedup.get(contact_pid, set())
+                if rule["task_type"] in already:
+                    stats["open_intent_skipped_dedup"] += 1
+                    logger.debug(
+                        f"  [OI Dedup] {info['name'][:35]} already has "
+                        f"{rule['task_type']} in last {OPEN_INTENT_DEDUP_HOURS}h"
+                    )
+                    continue
+
+                # Resolve company owner — prefer preloaded cache (Steps 4b/5),
+                # fall back to contact_owner when --only-open-intent ran
+                company_owner: Optional[str] = None
+                company_ids = info.get("company_ids") or []
+                if company_ids:
+                    cid = company_ids[0]
+                    company_owner = company_owner_cache.get(cid)
+
+                tier_key = rule.get("tier", "")
+                if args.dry_run:
+                    logger.info(
+                        f"  [DRY RUN] OI {tier_key:<10} | {rule['task_type']:<22} | "
+                        f"SLA {rule['sla_hours']:>2}h | {info['name'][:30]:<30} "
+                        f"@ {(info.get('company_name') or '—')[:25]}"
+                    )
+                    oi_created += 1
+                else:
+                    task_id = create_open_intent_task(info, rule, company_owner)
+                    if task_id:
+                        oi_created += 1
+                        logger.info(
+                            f"  [OI ✓] {tier_key:<10} | {rule['task_type']:<22} | "
+                            f"{info['name'][:30]:<30} @ "
+                            f"{(info.get('company_name') or '—')[:25]} "
+                            f"(task={task_id[:8]})"
+                        )
+                        # Update in-memory dedup so a second engagement in the
+                        # same run doesn't create a duplicate
+                        oi_dedup.setdefault(contact_pid, set()).add(rule["task_type"])
+                    else:
+                        stats["open_intent_errors"] += 1
+
+                # Per-tier counters (fire even in dry-run so summary reflects intent)
+                if tier_key == OPEN_INTENT_TIER_L4:
+                    stats["open_intent_l4"] += 1
+                elif tier_key == OPEN_INTENT_TIER_L3:
+                    stats["open_intent_l3"] += 1
+                elif tier_key == OPEN_INTENT_TIER_L2:
+                    stats["open_intent_l2"] += 1
+                elif tier_key == "MULTI_OPEN":
+                    stats["open_intent_multi_open"] += 1
+
+            stats["open_intent_tasks_created"] = oi_created
+            stats["tasks_created"] += oi_created  # include in overall total
+
+            logger.info(
+                f"  Open Intent: {oi_created} tasks created | "
+                f"{stats['open_intent_skipped_dedup']} skipped (dedup) | "
+                f"{stats['open_intent_skipped_orch']} skipped (orch) | "
+                f"{stats['open_intent_skipped_no_rule']} skipped (no rule) | "
+                f"{stats['open_intent_errors']} errors"
+            )
+
     elapsed = time.time() - start_time
 
     logger.info("=" * 70)
-    logger.info(f"ACTION ENGINE v3.0 COMPLETE (CPS-Driven, Company-Centric)")
+    logger.info(f"ACTION ENGINE v4.0 COMPLETE (V12 Open Intent Gated + CPS-Driven)")
     logger.info(f"  Companies processed:   {stats['companies_processed']}")
     logger.info(f"  Tasks created:         {stats['tasks_created']}")
     logger.info(f"    P1 tasks:            {stats['p1_tasks']}")
@@ -1389,6 +1909,17 @@ def main():
     logger.info(f"  Channel Rule 1 (Saudi+phone→Call): {stats.get('channel_rule1_applied', 0)}")
     logger.info(f"  Channel Rule 2 (no phone→Email):   {stats.get('channel_rule2_applied', 0)}")
     logger.info(f"  WhatsApp Follow-ups (Rule 3):      {stats.get('whatsapp_followups_created', 0)}")
+    logger.info(f"  ─── V12 Open Intent (Step 7) ──────────────────")
+    logger.info(f"  Open-Intent tasks:     {stats['open_intent_tasks_created']}")
+    logger.info(f"    L4 (2h Critical):    {stats['open_intent_l4']}")
+    logger.info(f"    L3 (4h Critical):    {stats['open_intent_l3']}")
+    logger.info(f"    L2 (24h High):       {stats['open_intent_l2']}")
+    logger.info(f"    Multi-Open (8h):     {stats['open_intent_multi_open']}")
+    logger.info(f"  OI skipped (dedup):    {stats['open_intent_skipped_dedup']}")
+    logger.info(f"  OI skipped (orch):     {stats['open_intent_skipped_orch']}")
+    logger.info(f"  OI skipped (no rule):  {stats['open_intent_skipped_no_rule']}")
+    logger.info(f"  OI errors:             {stats['open_intent_errors']}")
+    logger.info(f"  ───────────────────────────────────────────────")
     logger.info(f"  Errors:                {stats['errors']}")
     logger.info(f"  Time:                  {elapsed:.1f}s")
     logger.info("=" * 70)

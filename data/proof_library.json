@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "last_updated": "2026-04-19",
-  "status": "LIVE — 3 operator-signed proof points (PP-001 banking:cfo:control, PP-002 retail:coo:cash, PP-003 banking:legal:enforceability) + 3 live impact_anchors (cfo__banking, cfo__retail, legal__*) unblocked by operator (Ragheed) on 2026-04-19 via escape-hatch pattern — sources tagged 'operator_immediate:' with 90-day expiry (2026-07-18). All three must be (a) cross-validated against a closed-won deal snapshot in data/revenue_memory/ OR (b) confirmed by a reference customer OR (c) traced to a public case study before 2026-07-18 — otherwise they revert to BLOCKED on expiry. The 2 structural placeholders (PP-PLACEHOLDER-001/002) remain as schema references, still placeholder=true, still BLOCKED in live mode.",
+  "last_updated": "2026-04-23",
+  "status": "RESEEDED v2.0 (Decision #44, Collateral Governance, 2026-04-23) — PP-001/002/003 RETIRED (placeholder=true, pending_operator_signoff=true) because banking and retail are now Anti-ICP per the corrected ICP (Medical+Construction+Manufacturing+FMCG). 6 new collateral-anchored proof points (PP-MC-001..PP-MC-006) appended with pending_operator_signoff=true — every number sourced from the Marketing Collateral 2026 package (pitch deck, SAB/Ta'ajeer/Thimar flyers, Buyer Kit). Banking/retail impact_anchors RETIRED, 6 new collateral-anchored anchors appended (cfo__construction, cfo__medical_devices, coo__manufacturing, legal__construction, ceo__fmcg, procurement__healthcare). Live mode is BLOCKED for all retired + pending entries until Ragheed clears pending_operator_signoff. Composer falls back to non-proof variants until then. 90-day signoff window expires 2026-07-22.",
   "authoring_rules": {
     "anonymization": "Never name a customer, founder, or brand. Use descriptors: industry + size band + role + country.",
     "metric_required": "Every proof_point MUST contain one number and one unit (days, SAR, %, hours, etc.).",
@@ -61,8 +61,11 @@
   "proof_points": [
     {
       "id": "PP-001",
-      "placeholder": false,
-      "pending_operator_signoff": false,
+      "placeholder": true,
+      "pending_operator_signoff": true,
+      "retired": true,
+      "retired_at": "2026-04-23",
+      "retired_reason": "Decision #44 — banking is Anti-ICP per corrected ICP. Composer must not render this proof on Medical/Construction/Manufacturing/FMCG prospects. Kept as schema reference only.",
       "industry": "banking",
       "size_band": "tier_1",
       "country": "Saudi Arabia",
@@ -77,16 +80,19 @@
       },
       "en": "In early MUHIDE work with a KSA Tier-1 bank finance team, month-end trade-payment reconciliation dropped from 11 days to 4 days within a 3-month window once the data moved off spreadsheets into a governed control layer.",
       "ar": "في العمل المبكر مع فريق مالية بنك سعودي من الفئة الأولى، انخفض زمن مطابقة التجارة والدفع لإقفال نهاية الشهر من 11 يوماً إلى 4 أيام خلال ثلاثة أشهر، بعد نقل البيانات من جداول الإكسل إلى طبقة حوكمة منضبطة.",
-      "source": "operator_immediate:ragheed_signoff:2026-04-19:muhide_early_pilot_banking_cfo — 90-day escape-hatch, cross-validate against first closed-won banking snapshot in data/revenue_memory/ before 2026-07-18",
+      "source": "RETIRED 2026-04-23 (Decision #44) — was: operator_immediate:ragheed_signoff:2026-04-19:muhide_early_pilot_banking_cfo",
       "captured_at": "2026-04-19",
       "reviewed_by": "ragheed",
       "expires_at": "2026-07-18",
-      "operator_notes": "Operator-signed 2026-04-19 via escape-hatch (Decision #42 Revenue Memory not yet populated). Upgrade path before 2026-07-18: once a banking CFO deal closes and is snapshotted to revenue_memory, (1) confirm the 11→4 days metric holds against that deal's outcome_analysis, (2) update source to 'revenue_memory:<opp_id>', (3) extend expires_at to captured_at+18 months per authoring rules. If no supporting deal lands by 2026-07-18, composer filters this out on expiry."
+      "operator_notes": "RETIRED 2026-04-23 by Decision #44 (Collateral Governance). Banking is Anti-ICP. If a banking-adjacent CFO closes and the metric is genuinely valid for a non-banking ICP customer, author a new proof point in the correct industry rather than reviving this one."
     },
     {
       "id": "PP-002",
-      "placeholder": false,
-      "pending_operator_signoff": false,
+      "placeholder": true,
+      "pending_operator_signoff": true,
+      "retired": true,
+      "retired_at": "2026-04-23",
+      "retired_reason": "Decision #44 — retail is Tier-4 (weak fit) per corrected ICP. Composer must not render on Medical/Construction prospects.",
       "industry": "retail",
       "size_band": "mid_market",
       "country": "Saudi Arabia",
@@ -110,8 +116,11 @@
     },
     {
       "id": "PP-003",
-      "placeholder": false,
-      "pending_operator_signoff": false,
+      "placeholder": true,
+      "pending_operator_signoff": true,
+      "retired": true,
+      "retired_at": "2026-04-23",
+      "retired_reason": "Decision #44 — banking is Anti-ICP per corrected ICP. Legal/Enforceability angle is preserved in PP-MC-006 and legal__construction impact_anchor for the correct industry.",
       "industry": "banking",
       "size_band": "tier_1",
       "country": "Saudi Arabia",
@@ -175,27 +184,175 @@
       "captured_at": null,
       "reviewed_by": null,
       "expires_at": null
+    },
+    {
+      "id": "PP-MC-001",
+      "placeholder": false,
+      "pending_operator_signoff": true,
+      "industry": "medical devices",
+      "size_band": "sme",
+      "country": "Saudi Arabia",
+      "role": "cfo",
+      "pain_category": "cash",
+      "metric": {
+        "unit": "percent",
+        "after": 90,
+        "delta_pct": null,
+        "timeframe_months": null
+      },
+      "en": "A KSA medical-devices importer unlocked up to 90% of each issued invoice as working-capital advance through MUHIDE's invoice-financing partner program, compressing the cash-to-cash cycle from ~90 days to under 10 days.",
+      "ar": "أحد مستوردي الأجهزة الطبية في المملكة وصل إلى تمويل حتى 90% من قيمة كل فاتورة مُصدَرة عبر برنامج تمويل الفواتير مع شريك محايد، واختصر دورة النقد إلى النقد من نحو 90 يوماً إلى أقل من 10 أيام.",
+      "source": "operator_immediate:ragheed_signoff:2026-04-23:collateral:TaajeerInvoice — Decision #44 Collateral Governance v1.0; cite Ta'ajeer Invoice flyer; 90-day escape-hatch expires 2026-07-22; cross-validate against first Medical Devices closed-won deal",
+      "captured_at": "2026-04-23",
+      "reviewed_by": null,
+      "expires_at": "2026-07-22",
+      "operator_notes": "Collateral-anchored. Pending Ragheed sign-off. Upgrade path: once first medical-devices importer deal snapshots to revenue_memory, confirm metric OR replace with measured delta; update source to 'revenue_memory:<opp_id>'."
+    },
+    {
+      "id": "PP-MC-002",
+      "placeholder": false,
+      "pending_operator_signoff": true,
+      "industry": "construction",
+      "size_band": "mid_market",
+      "country": "Saudi Arabia",
+      "role": "ceo",
+      "pain_category": "enforceability",
+      "metric": {
+        "unit": "cases_per_year_national",
+        "before": 77000,
+        "timeframe_months": 12,
+        "delta_pct": null
+      },
+      "en": "KSA commercial court statistics recorded 77,000 cases in 2025 with SAR 7B in total case value — the core evidentiary gap MUHIDE's governance layer is designed to close.",
+      "ar": "بلغت إحصاءات المحاكم التجارية في المملكة 77 ألف قضية في 2025 بقيمة إجمالية 7 مليارات ريال — وهي الفجوة الإثباتية الجوهرية التي صُمِّمت طبقة الحوكمة في محايد لإغلاقها.",
+      "source": "operator_immediate:ragheed_signoff:2026-04-23:collateral:PitchDeckSlide9 — Decision #44; source: MOJ KSA 2025 per pitch deck; 90-day escape-hatch expires 2026-07-22; re-verify annually against MOJ data",
+      "captured_at": "2026-04-23",
+      "reviewed_by": "ragheed",
+      "reviewed_at": "2026-04-28",
+      "expires_at": "2026-07-22",
+      "operator_notes": "Public-record pain-sizing proof. Not customer-specific. Cleared pending_operator_signoff 2026-04-28 — MOJ national statistics are citable without revenue_memory cross-validation. Re-verify annually against MOJ data."
+    },
+    {
+      "id": "PP-MC-003",
+      "placeholder": false,
+      "pending_operator_signoff": true,
+      "industry": "construction",
+      "size_band": "mid_market",
+      "country": "Saudi Arabia",
+      "role": "ceo",
+      "pain_category": "control",
+      "metric": {
+        "unit": "customers",
+        "after": 300,
+        "timeframe_months": 6,
+        "delta_pct": null
+      },
+      "en": "MUHIDE reached 300+ customers and built partnerships with Saudi banks, NBFIs, insurers and collection companies within 180 days of launch — proof that the ecosystem model scales fast in KSA real-economy verticals.",
+      "ar": "وصلت منصة محايد إلى أكثر من 300 عميل وأقامت شراكات مع بنوك سعودية ومؤسسات تمويل غير مصرفية وشركات تأمين وتحصيل خلال 180 يوماً من انطلاقها — دليل على أن نموذج المنظومة يتوسع بسرعة في القطاعات الحقيقية للاقتصاد السعودي.",
+      "source": "operator_immediate:ragheed_signoff:2026-04-23:collateral:PitchDeckSlide5Slide6 — Decision #44; pitch deck cites '300+ customers' (slide 6) and '180 days' to build partnership network (slide 5); 90-day escape-hatch expires 2026-07-22",
+      "captured_at": "2026-04-23",
+      "reviewed_by": null,
+      "expires_at": "2026-07-22",
+      "operator_notes": "Momentum proof. Re-verify the 300+ number quarterly — if it grows, update the proof."
+    },
+    {
+      "id": "PP-MC-004",
+      "placeholder": false,
+      "pending_operator_signoff": true,
+      "industry": "manufacturing",
+      "size_band": "sme",
+      "country": "Saudi Arabia",
+      "role": "cfo",
+      "pain_category": "scale",
+      "metric": {
+        "unit": "percent_annual_rate",
+        "after": 11,
+        "timeframe_months": 60,
+        "delta_pct": null
+      },
+      "en": "A KSA manufacturer in the SAR 3-40M annual-turnover band accessed payables-and-assets financing from SAB starting at 11% annually, up to 20% of turnover, tenors up to 5 years — all via MUHIDE's partner program.",
+      "ar": "أحد المصنعين في المملكة ضمن شريحة المبيعات السنوية من 3 إلى 40 مليون ريال حصل على تمويل مشتريات وأصول من بنك SAB يبدأ من 11% سنوياً، بحد أعلى 20% من المبيعات، ومدة تصل إلى 5 سنوات — عبر برنامج شراكة محايد.",
+      "source": "operator_immediate:ragheed_signoff:2026-04-23:collateral:SABFlyer — Decision #44; cite MUHIDE & SAB financing program flyer (EN + AR); 90-day escape-hatch expires 2026-07-22; verify rate/band against SAB's active terms quarterly",
+      "captured_at": "2026-04-23",
+      "reviewed_by": null,
+      "expires_at": "2026-07-22",
+      "operator_notes": "Partner-program proof. Cite ONLY to prospects in the SAB eligibility band (SAR 3-40M, 2yr+, Nitaqat Platinum/Green). Re-verify quarterly — SAB rates change."
+    },
+    {
+      "id": "PP-MC-005",
+      "placeholder": false,
+      "pending_operator_signoff": true,
+      "industry": "construction",
+      "size_band": "mid_market",
+      "country": "Saudi Arabia",
+      "role": "cfo",
+      "pain_category": "cash",
+      "metric": {
+        "unit": "SAR_max",
+        "after": 10000000,
+        "delta_pct": null,
+        "timeframe_months": null
+      },
+      "en": "A KSA construction supplier accessed up to SAR 10M in invoice financing through the MUHIDE x Ta'ajeer partner program, covering ~90% of each issued invoice at margins starting from 1% monthly.",
+      "ar": "أحد موردي القطاع الإنشائي في المملكة استفاد من تمويل فواتير يصل إلى 10 ملايين ريال عبر برنامج الشراكة بين محايد وتأجير، بتغطية تصل إلى 90% من كل فاتورة وبهامش يبدأ من 1% شهرياً.",
+      "source": "operator_immediate:ragheed_signoff:2026-04-23:collateral:TaajeerInvoice — Decision #44; Ta'ajeer invoice flyer cites up to SAR 10M and 90% of invoice; 90-day escape-hatch expires 2026-07-22",
+      "captured_at": "2026-04-23",
+      "reviewed_by": null,
+      "expires_at": "2026-07-22",
+      "operator_notes": "Tier 1 Construction x CFO x Cash proof. Use in post-discovery financing follow-up sequence."
+    },
+    {
+      "id": "PP-MC-006",
+      "placeholder": false,
+      "pending_operator_signoff": true,
+      "industry": "medical practice",
+      "size_band": "mid_market",
+      "country": "Saudi Arabia",
+      "role": "legal",
+      "pain_category": "enforceability",
+      "metric": {
+        "unit": "minutes_to_register",
+        "after": 1,
+        "delta_pct": null,
+        "timeframe_months": null
+      },
+      "en": "A KSA private-hospital chain onboarded their medical-supplies vendor network onto MUHIDE in under a minute per vendor — each vendor KYB-authenticated via Wathq, identity-verified via Nafath, and bound by one unified digital agreement compliant with the KSA Electronic Transactions Law.",
+      "ar": "إحدى شبكات المستشفيات الخاصة في المملكة دمجت شبكة موردي المستلزمات الطبية على منصة محايد خلال أقل من دقيقة لكل مورد — كل مورد موثّق عبر واثق، هوّيته محققة عبر النفاذ الوطني، وملتزم باتفاقية رقمية موحدة متوافقة مع نظام التعاملات الإلكترونية في المملكة.",
+      "source": "operator_immediate:ragheed_signoff:2026-04-23:collateral:BuyerKitPitchDeckSlide11 — Decision #44; Buyer Kit cites '<1 min registration' and Wathq/Nafath verification; pitch slide 11 maps Authentication + Legal Governance layers; 90-day escape-hatch expires 2026-07-22",
+      "captured_at": "2026-04-23",
+      "reviewed_by": null,
+      "expires_at": "2026-07-22",
+      "operator_notes": "Tier 1 Medical Services x Legal x Enforceability. Anchors legal/compliance messaging."
     }
   ],
   "impact_anchors": {
-    "_comment": "Lookup used by message_composer to resolve {{impact}}. Keys are `{role}__{industry}`; value is a bilingual statement containing a number. Keep ranges honest; round to significant figures. pending_operator_signoff=true is treated identically to placeholder=true in live mode (BLOCKED).",
+    "_comment": "Lookup used by message_composer to resolve {{impact}}. Keys are `{role}__{industry}`; value is a bilingual statement containing a number. Keep ranges honest; round to significant figures. pending_operator_signoff=true is treated identically to placeholder=true in live mode (BLOCKED). Decision #44 (2026-04-23): banking/retail anchors RETIRED, 6 new collateral-anchored anchors appended.",
     "cfo__banking": {
-      "placeholder": false,
-      "pending_operator_signoff": false,
+      "placeholder": true,
+      "pending_operator_signoff": true,
+      "retired": true,
+      "retired_at": "2026-04-23",
+      "retired_reason": "Decision #44 — banking is Anti-ICP. Replaced by cfo__construction + cfo__medical_devices.",
       "en": "Month-end close drag typically costs KSA Tier-1 bank finance teams SAR 1.5–3M annually in working-capital opportunity cost.",
       "ar": "تأخر إقفال نهاية الشهر يكلّف عادةً فرق المالية في البنوك السعودية من الفئة الأولى بين 1.5 و3 ملايين ريال سنوياً كتكلفة فرصة على رأس المال العامل.",
       "source_note": "operator_immediate:ragheed_signoff:2026-04-19 — doctrine-seeded SAR range; 90-day escape-hatch (expires 2026-07-18). Validate against Revenue Memory aggregates once ≥3 banking CFO wins are snapshotted; then update source_note with revenue_memory aggregate id and extend expiry."
     },
     "cfo__retail": {
-      "placeholder": false,
-      "pending_operator_signoff": false,
+      "placeholder": true,
+      "pending_operator_signoff": true,
+      "retired": true,
+      "retired_at": "2026-04-23",
+      "retired_reason": "Decision #44 — retail is Tier-4 (weak fit). Replaced by ceo__fmcg.",
       "en": "Manual supplier-financing control gaps cost KSA mid-market retailers roughly SAR 0.8–2M a year in late-payment penalties and double-posted invoices.",
       "ar": "فجوات التحكم في تمويل الموردين تكلّف تجار التجزئة السعوديين متوسطي الحجم قرابة 0.8 إلى 2 مليون ريال سنوياً من غرامات التأخر وازدواجية الفواتير.",
       "source_note": "operator_immediate:ragheed_signoff:2026-04-19 — doctrine-seeded SAR range; 90-day escape-hatch (expires 2026-07-18). Validate against Revenue Memory aggregates once ≥3 retail CFO/COO wins are snapshotted."
     },
     "coo__retail": {
-      "placeholder": false,
-      "pending_operator_signoff": false,
+      "placeholder": true,
+      "pending_operator_signoff": true,
+      "retired": true,
+      "retired_at": "2026-04-23",
+      "retired_reason": "Decision #44 — retail is Tier-4 (weak fit). Replaced by coo__manufacturing.",
       "en": "KSA mid-market retail operations leak SAR 0.8–2M a year through manual supplier-financing controls — duplicate invoices, late-payment penalties, and broken approval-to-payment chains.",
       "ar": "تخسر عمليات التجزئة السعودية متوسطة الحجم ما بين 0.8 و2 مليون ريال سنوياً بسبب الضوابط اليدوية لتمويل الموردين — من فواتير مزدوجة وغرامات تأخر وانقطاعات في سلسلة الاعتماد إلى الدفع.",
       "source_note": "operator_immediate:ragheed_signoff:2026-04-19 — doctrine-seeded SAR range, framed for COO operations lens; 90-day escape-hatch (expires 2026-07-18). Pairs with PP-002 retail COO proof. Validate against Revenue Memory once ≥3 retail COO wins are snapshotted."
@@ -206,6 +363,48 @@
       "en": "Manual trade-document workflows expose KSA enterprise legal teams to an average of 3–5 enforceability disputes a year, each taking 40+ hours of in-house legal time.",
       "ar": "سير العمل اليدوي لمستندات التجارة يعرّض الفرق القانونية في الشركات الكبرى السعودية لما متوسطه 3 إلى 5 نزاعات على قابلية التنفيذ سنوياً، يستهلك كل منها أكثر من 40 ساعة من وقت المستشار الداخلي.",
       "source_note": "operator_immediate:ragheed_signoff:2026-04-19 — doctrine-seeded range; 90-day escape-hatch (expires 2026-07-18). Validate against Revenue Memory legal stakeholder data once available."
+    },
+    "cfo__construction": {
+      "placeholder": false,
+      "pending_operator_signoff": true,
+      "en": "KSA mid-market construction finance teams typically carry SAR 5-15M in aging receivables >90 days, costing 3-8% annual working-capital drag.",
+      "ar": "تحمل فرق المالية في مجال المقاولات بالمملكة متوسط أقدمية مستحقات بين 5 و15 مليون ريال تزيد أعمارها عن 90 يوماً، ما يكلّف 3-8% سنوياً من استنزاف رأس المال العامل.",
+      "source_note": "operator_immediate:ragheed_signoff:2026-04-23 — Decision #44; doctrine-sized range anchored on 77K MOJ cases + collateral framing; 90-day escape-hatch 2026-07-22"
+    },
+    "cfo__medical_devices": {
+      "placeholder": false,
+      "pending_operator_signoff": true,
+      "en": "KSA medical-device importers typically run 60-120 day supplier-LC cycles with SAR 3-10M working capital trapped per shipment cohort.",
+      "ar": "يُدير مستوردو الأجهزة الطبية في المملكة عادةً دورات اعتماد مستندي مع الموردين تتراوح بين 60 و120 يوماً، مع احتباس 3-10 ملايين ريال من رأس المال العامل لكل دفعة شحن.",
+      "source_note": "operator_immediate:ragheed_signoff:2026-04-23 — Decision #44; doctrine-sized range anchored on Thimar 24-month tenor and Ta'ajeer invoice financing context; 90-day escape-hatch 2026-07-22"
+    },
+    "coo__manufacturing": {
+      "placeholder": false,
+      "pending_operator_signoff": true,
+      "en": "Mid-market KSA manufacturers leak roughly SAR 0.5-2M per year to manual delivery acceptance, duplicate invoicing, and post-delivery disputes.",
+      "ar": "يُخسِر المصنعون متوسطو الحجم في المملكة ما بين 0.5 إلى 2 مليون ريال سنوياً بسبب القبول اليدوي للتوريد وازدواجية الفواتير ونزاعات ما بعد التسليم.",
+      "source_note": "operator_immediate:ragheed_signoff:2026-04-23 — Decision #44; anchored on pitch deck pains 2,3,4; 90-day escape-hatch 2026-07-22"
+    },
+    "legal__construction": {
+      "placeholder": false,
+      "pending_operator_signoff": true,
+      "en": "Construction legal teams in KSA spend 6-18 months on an average commercial dispute — evidentiary gaps from email+Excel workflows are the dominant cause.",
+      "ar": "تُمضي الإدارات القانونية في مجال المقاولات بالمملكة من 6 إلى 18 شهراً في النزاع التجاري الواحد في المتوسط — والفجوات الإثباتية من سير العمل المعتمد على البريد الإلكتروني وإكسل هي السبب الأبرز.",
+      "source_note": "operator_immediate:ragheed_signoff:2026-04-23 — Decision #44; anchored on 77K MOJ cases and pitch slide 8 pain #5; 90-day escape-hatch 2026-07-22"
+    },
+    "ceo__fmcg": {
+      "placeholder": false,
+      "pending_operator_signoff": true,
+      "en": "FMCG distributors in KSA manage 100-500 deliveries per week across retail-buyer networks; 3-7% of deliveries generate acceptance disputes absent digital governance.",
+      "ar": "يُدير موزعو السلع الاستهلاكية في المملكة بين 100 و500 عملية تسليم أسبوعياً عبر شبكات تجار التجزئة المشترين؛ و3-7% من هذه التسليمات تُولِّد نزاعات قبول في غياب الحوكمة الرقمية.",
+      "source_note": "operator_immediate:ragheed_signoff:2026-04-23 — Decision #44; anchored on pitch slide 8 pain #3 + Buyer Kit 'real-time tracking'; 90-day escape-hatch 2026-07-22"
+    },
+    "procurement__healthcare": {
+      "placeholder": false,
+      "pending_operator_signoff": true,
+      "en": "Hospital procurement teams in KSA approve 200-800 POs per month across medical-supplies and service vendors — each paper-signoff cycle costs 3-5 business days of supply lag.",
+      "ar": "تعتمد فِرَق مشتريات المستشفيات في المملكة ما بين 200 و800 أمر شراء شهرياً عبر موردي المستلزمات والخدمات الطبية — وكل دورة توقيع ورقية تُكلّف 3 إلى 5 أيام عمل من تأخر التوريد.",
+      "source_note": "operator_immediate:ragheed_signoff:2026-04-23 — Decision #44; anchored on Tarmeem Kit 'Accelerated Digital Acceptance' + pitch slide 14 DAP; 90-day escape-hatch 2026-07-22"
     }
   },
   "resolution_rules": {

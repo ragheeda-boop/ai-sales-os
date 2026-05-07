@@ -61,6 +61,43 @@ test_write.txt
 *.tmp
 .tmp.drivedownload/
 .tmp.driveupload/
+temp_*.py
+*_fix.py
+*_coo_fix.bat
+*_commit.bat
+*_and_commit.bat
+do_commit.bat
+unlock_and_commit.bat
+
+# ─── Test/Dev scripts (not for repo) ────────────────────────
+test_*.py
+scripts/test_*.py
+analyze_*.py
+scripts/analyze_*.py
+scripts/temp_*.py
+
+# ─── Generated output ─────────────────────────────────────────
+data/output/
+data/input/
+*.pptx
+*.docx
+*.pdf
+bottom_view.png
+infographic_original.png
+
+# ─── .pytest_cache ──────────────────────────────────────────
+.pytest_cache/
+
+# ─── Runtime cache (large JSON not for git) ─────────────────
+enrich_cache.json
+scripts/core/enrich_cache.json
+scripts/core/*_checkpoint.json
+scripts/core/_phase0_*.json
+scripts/core/_v12_*.json
+scripts/scoring/open_intent_scorer_result.json
+pipelines/muqawil/pipeline/*.json
+pipelines/muqawil/pipeline/*_computed.json
+pipelines/muqawil/pipeline/*_report.json
 
 # ─── Skills & Generated Output ────────────────────────────
 packaged-skills/
@@ -71,14 +108,12 @@ node_modules/
 Skills_Eval_Review.html
 
 # ─── Large Data Files (not for git) ───────────────────────
-pipelines/muqawil/output/cleaned_contractors*.json
-pipelines/muqawil/output/data_raw.json
-pipelines/muqawil/output/errors.log
-pipelines/muqawil/output/muqawil_contractors.csv
-pipelines/muqawil/output/muqawil_contractors.xlsx
-pipelines/muqawil/output/checkpoint.json
-pipelines/muqawil/output/dedup_report.json
-pipelines/muqawil/output_test/
+pipelines/*/output/*.json
+pipelines/*/output/*.csv
+pipelines/*/output/*.xlsx
+pipelines/*/output/*.log
+pipelines/*/output/*.pid
+pipelines/*/output_test/
 pipelines/muqawil/pipeline/cleaned_contractors*.json
 data/logs/
 data/snapshots/notion_contacts.json
@@ -89,8 +124,8 @@ data/snapshots/notion_companies.json
 last_reply_intelligence_stats.json
 last_full_reset_stats.json
 
-# Runtime cache/stats
-enrich_cache.json
+# Runtime cache/stats (enrich_cache.json REMOVED - now persisted in repo to stop credit burn)
+# enrich_cache.json  # <-- KEEP IN REPO (do not ignore) to preserve enrichment cache between runs
 last_*_stats.json
 
 # ─── v8.1+ Runtime artifacts ──────────────────────────────

@@ -71,9 +71,13 @@ REQUIRED_TOP_LEVEL = {
     "disqualify",
 }
 
+# Decision #44 (Collateral Governance, 2026-04-23): added "trust" and "neutrality"
+# as top-level pain angles. These are MUHIDE's brand pillars per the collateral
+# tagline "Trust in Every Transaction" and the brand name "محايد" (neutral).
 VALID_ANGLES = {
     "control", "clarity", "enforceability",
     "risk", "cash", "scale", "compliance", "governance",
+    "trust", "neutrality",
 }
 
 VALID_PERSONAS = {"ceo", "cfo", "sales", "legal"}
@@ -180,51 +184,62 @@ def list_hypotheses() -> list[dict]:
 # SEED — sample hypothesis for composer wiring validation
 # ─────────────────────────────────────────────────────────────────────────────
 
-SEED_COMPANY_ID = "seed-banking-cfo-ksa-001"
+# Decision #44 (Collateral Governance, 2026-04-23): SEED_HYPOTHESIS replaced.
+# Old banking-CFO seed was Anti-ICP per corrected ICP (banking is now a partner,
+# not a target). New seed = medical-devices importer CFO, anchored on the
+# Marketing Collateral 2026 package (Thimar/Ta'ajeer flyers + pitch deck pains).
+# Old seed kept on disk at data/cache/pain_hypothesis/seed-banking-cfo-ksa-001.json
+# but is no longer authored by --seed.
+SEED_COMPANY_ID = "seed-medical-cfo-ksa-001"
 
 SEED_HYPOTHESIS = {
     "schema_version": "1.0",
-    "generated_at": "2026-04-19T00:00:00+00:00",
+    "generated_at": "2026-04-23T00:00:00+00:00",
     "company_notion_id": SEED_COMPANY_ID,
     "account_pain": {
-        "summary": "Manual reconciliation of trade and payment data is the dominant operational tax on the finance organization.",
-        "primary_angle": "control",
-        "confidence": 0.78,
+        "summary": "Medical-devices importer CFO carries 60-120 day supplier-LC cycles with SAR 3-10M trapped in working capital per shipment cohort; aging AR from hospital buyers compounds the cash trap.",
+        "primary_angle": "cash",
+        "confidence": 0.70,
     },
-    "why_now": "New KSA real-time trade-reporting requirement (Q1 2026) combined with finance headcount growth above 15% YoY.",
-    "opening_hook": "Saudi auditors tightened real-time trade-reporting requirements in Q1 2026.",
+    "why_now": "Hospital procurement cycles lengthened through 2025 (collateral: Tarmeem / Buyer-Kit list healthcare as target); private-hospital chain consolidation is increasing buyer concentration risk for device importers.",
+    "opening_hook": "Medical-device importers in KSA carry 60-120 day LC cycles on supplier side while hospital buyers stretch payment — MUHIDE is the governance layer banks and insurers recognise, so your receivables become financeable.",
     "pain_pillars": [
         {
-            "name": "Reconciliation drag",
-            "evidence": "Public job postings indicate sustained hiring for manual reconciliation roles despite digital-transformation messaging.",
-            "angle": "control",
+            "name": "LC-cycle cash trap",
+            "evidence": "Collateral (Thimar flyer) positions 'up to 24-month purchase financing' as the antidote — implying observed 60-120d LC cycles in the target segment.",
+            "angle": "cash",
         },
         {
-            "name": "Close-cycle elongation",
-            "evidence": "Industry benchmarks show KSA Tier-1 banks running 9-12 day month-end close vs. global peer of 4-6 days.",
+            "name": "Hospital-buyer AR aging",
+            "evidence": "Collateral (TCI flyer) targets 'protect receivables' — single-buyer policy minimum SAR 3.75M coverage suggests segment-typical buyer exposures at this scale.",
+            "angle": "risk",
+        },
+        {
+            "name": "Manual delivery acceptance + dispute risk",
+            "evidence": "Collateral (pitch slide 8 pain #3): 'sellers' reliance on manual acceptance of deliveries by buyers'.",
             "angle": "clarity",
         },
     ],
     "personas": {
         "cfo": {
-            "pain": "Teams like yours still reconcile trade and payment data in spreadsheets, so month-end close slips four to six days.",
+            "pain": "Your LC commitments with suppliers are fixed, but your receivables from hospital buyers age 90-120 days — the working capital trapped in that gap is your biggest unplanned treasury line.",
             "language": {
-                "en": "Teams like yours still reconcile trade and payment data in spreadsheets, so month-end close slips four to six days.",
-                "ar": "الفرق المماثلة لفريقك ما زالت تطابق بيانات التجارة والدفع يدوياً، فيؤخر ذلك إقفال الشهر أربعة إلى ستة أيام.",
+                "en": "Your LC commitments with suppliers are fixed, but your receivables from hospital buyers age 90-120 days — the working capital trapped in that gap is your biggest unplanned treasury line.",
+                "ar": "التزاماتك الاعتمادية مع المورّدين مثبّتة، لكن مستحقاتك من المستشفيات المشترية تتقادم 90-120 يوماً — ورأس المال العامل المحتبس في هذه الفجوة يمثّل أكبر بند خزينة غير مخطط له.",
             },
         },
         "ceo": {
-            "pain": "Operational drag in finance gets read by the board as strategic drift in the second half of the year.",
+            "pain": "Growth in volume depends on your ability to carry longer LC cycles without breaking cash — the supplier side can be renegotiated, but the buyer side needs evidence to insure.",
             "language": {
-                "en": "Operational drag in finance gets read by the board as strategic drift in the second half of the year.",
-                "ar": "يُقرأ الجمود التشغيلي في الإدارة المالية لدى المجلس على أنه انحراف استراتيجي في النصف الثاني من العام.",
+                "en": "Growth in volume depends on your ability to carry longer LC cycles without breaking cash — the supplier side can be renegotiated, but the buyer side needs evidence to insure.",
+                "ar": "نمو حجم الأعمال يعتمد على قدرتك على تحمّل دورات اعتماد أطول دون أن تنكسر السيولة — يمكن التفاوض على جانب المورّد، لكن جانب المشتري يحتاج إلى إثبات قابل للتأمين.",
             },
         },
         "legal": {
-            "pain": "Trade-document workflows split across email and ERP exports leave enforceability gaps that surface only during a dispute.",
+            "pain": "Your supplier LCs are formal; your buyer acceptance chain is email + WhatsApp + Excel — the dispute that will cost you the most is the one where you can't prove delivery.",
             "language": {
-                "en": "Trade-document workflows split across email and ERP exports leave enforceability gaps that surface only during a dispute.",
-                "ar": "تترك مستندات التجارة الموزعة بين البريد الإلكتروني وتصديرات الأنظمة فجوات في قابلية التنفيذ لا تظهر إلا أثناء النزاع.",
+                "en": "Your supplier LCs are formal; your buyer acceptance chain is email + WhatsApp + Excel — the dispute that will cost you the most is the one where you can't prove delivery.",
+                "ar": "اعتماداتك المستندية مع المورّدين رسمية؛ أما سلسلة قبول التسليم لدى المشتري فهي بريد إلكتروني وواتساب وإكسل — والنزاع الذي سيكلّفك الأغلى هو الذي لا تستطيع فيه إثبات التسليم.",
             },
         },
     },
@@ -235,8 +250,8 @@ SEED_HYPOTHESIS = {
     },
     "disqualify": False,
     "disqualify_reason": None,
-    "tags": ["banking", "ksa", "tier_1", "doctrine_seed"],
-    "source": "doctrine_muhide_gtm:2026-04-19 (seed for composer wiring validation; regenerate once muhide_pain_hypothesis.py runs against real Notion page)",
+    "tags": ["medical_devices", "ksa", "sme", "importer", "collateral_seed", "doctrine_v2"],
+    "source": "collateral_v1.0:2026-04-23 — Decision #44 — anchored on pitch deck pains 2,3,5; Thimar + TCI + Ta'ajeer Invoice flyers. Replaces seed-banking-cfo-ksa-001 as composer fallback seed.",
 }
 
 

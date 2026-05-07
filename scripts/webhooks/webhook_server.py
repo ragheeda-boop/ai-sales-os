@@ -16,6 +16,7 @@ import json
 import logging
 import hashlib
 import hmac
+import threading
 from datetime import datetime
 from typing import Dict, Optional
 from dotenv import load_dotenv
@@ -35,6 +36,18 @@ from core.notion_helpers import (
     create_page,
     update_page,
     notion_request,
+)
+from core.constants import (
+    FIELD_EMAIL_OPENED,
+    FIELD_EMAIL_OPEN_COUNT,
+    FIELD_EMAILS_REPLIED_COUNT,
+    FIELD_LAST_OPENED_AT,
+    FIELD_CLICK_SIGNAL,
+    FIELD_LAST_CLICKED_AT,
+    FIELD_CLICK_TARGET,
+    FIELD_REPLIED,
+    FIELD_CONTACT_RESPONDED,
+    FIELD_OUTREACH_STATUS,
 )
 
 # ============================================================================
@@ -463,6 +476,9 @@ def webhook_listener():
         elif event_type in ("company.created", "company.updated"):
             success = handle_company_event(event_data, event_type)
 
+        elif event_type in _ACCEPTED_OPEN_EVENTS:
+            return webhook_open()
+
         else:
             logger.warning(f"Unknown event type: {event_type}")
 
@@ -618,6 +634,329 @@ def webhook_engagement():
         return jsonify({"error": str(e)}), 500
 
 
+# ============================================================================
+# OPEN / CLICK / REPLY WEBHOOK — V12 Signal Hierarchy Day 2-B
+# ============================================================================
+# Real-time ingress for Apollo/ESP open, click, and reply events. Writes the
+# V12 engagement fields on the matching Contact:
+#
+#   Field                   Notion type   On open   On click
+#   ----------------------  ------------  --------  --------
+#   Email Open Count        number        +1        +1 (click implies open)
+#   Last Opened At          date          set       set
+#   Email Opened            checkbox      True      True
+#   Click Signal            checkbox      -         True
+#   Last Clicked At         date          -         set
+#   Click Target            rich_text     -         set (url, truncated)
+#   Replied                 checkbox      -         -        True on reply
+#   Contact Responded       checkbox      -         -        True on reply
+#   Emails Replied Count    number        -         -        +1 on reply
+#
+# Lookup priority: payload.contact_page_id → payload.contact_id (Apollo) →
+# payload.email. If nothing matches, 404 so the ESP stops retrying.
+#
+# Idempotency note: Email Open Count uses read-modify-write since Notion has
+# no atomic counter. Duplicate ESP deliveries will over-count by N. For v1.0
+# we accept slight over-count (ESP dedup is usually reliable). Future work:
+# event_id dedup via a lightweight seen-set.
+#
+# After the Notion write, the event is optionally mirrored to the escalation
+# webhook inbox so hot_lead_detector sees it too. Mirroring is best-effort —
+# failure there does not fail the /webhook/open response.
+
+# Event types accepted by /webhook/open and Apollo's main /webhook. Anything else → 400.
+# Accept both our canonical names and Apollo's / common ESP native names.
+_ACCEPTED_OPEN_EVENTS = {
+    # canonical
+    "email_open",
+    "open",
+    "email_click",
+    "click",
+    "email_reply",
+    "reply",
+    # Apollo native (emailer_messages.* + email.*)
+    "emailer_messages.opened",
+    "emailer_messages.clicked",
+    "emailer_messages.replied",
+    "email.opened",
+    "email.clicked",
+    "email.replied",
+    "email_message.opened",
+    "email_message.clicked",
+    "email_message.replied",
+}
+
+# Map to canonical action: open vs click
+_OPEN_EVENT_ACTION = {
+    # canonical
+    "email_open":  "open",
+    "open":        "open",
+    "email_click": "click",
+    "click":       "click",
+    "email_reply": "reply",
+    "reply":       "reply",
+    # Apollo native
+    "emailer_messages.opened": "open",
+    "emailer_messages.clicked": "click",
+    "emailer_messages.replied": "reply",
+    "email.opened":  "open",
+    "email.clicked": "click",
+    "email.replied": "reply",
+    "email_message.opened":  "open",
+    "email_message.clicked": "click",
+    "email_message.replied": "reply",
+}
+
+
+def _iso_now() -> str:
+    """UTC ISO 8601 with timezone suffix (Notion-compatible)."""
+    return datetime.utcnow().replace(microsecond=0).isoformat() + "Z"
+
+
+def _coerce_iso(value) -> Optional[str]:
+    """Accept str (ISO 8601) or numeric epoch seconds. Return ISO string or None."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, (int, float)):
+        try:
+            return datetime.utcfromtimestamp(float(value)).replace(microsecond=0).isoformat() + "Z"
+        except (ValueError, OSError, OverflowError):
+            return None
+    if isinstance(value, str):
+        # Trust the caller — Notion will reject malformed ISO
+        return value.strip() or None
+    return None
+
+
+def _resolve_contact_page_id(payload: dict) -> Optional[str]:
+    """Resolve a contact's Notion page_id from webhook payload.
+
+    Priority (most → least specific):
+        1. payload.contact_page_id (already a Notion page_id)
+        2. payload.contact_id (Apollo contact ID → in-memory lookup)
+        3. payload.email (→ in-memory lookup, case-insensitive)
+    """
+    nested_contact = payload.get("contact") or payload.get("person") or payload.get("recipient") or {}
+    if not isinstance(nested_contact, dict):
+        nested_contact = {}
+
+    page_id = (payload.get("contact_page_id") or payload.get("notion_contact_page_id") or "").strip()
+    if page_id:
+        return page_id
+
+    apollo_id = (
+        payload.get("contact_id")
+        or payload.get("apollo_id")
+        or payload.get("person_id")
+        or nested_contact.get("id")
+        or nested_contact.get("contact_id")
+        or ""
+    ).strip()
+    if apollo_id:
+        hit = find_contact_by_apollo_id(apollo_id)
+        if hit:
+            return hit
+
+    email = (
+        payload.get("email")
+        or payload.get("contact_email")
+        or nested_contact.get("email")
+        or ""
+    ).strip()
+    if email:
+        hit = find_contact_by_email(email)
+        if hit:
+            return hit
+
+    return None
+
+
+def _current_open_count(page_id: str) -> int:
+    """Read the current Email Open Count off a Contact page. 0 if missing."""
+    try:
+        resp = notion_request("GET", f"/pages/{page_id}")
+        if not resp:
+            return 0
+        props = resp.get("properties") or {}
+        cell = props.get(FIELD_EMAIL_OPEN_COUNT) or {}
+        val = cell.get("number")
+        return int(val) if val is not None else 0
+    except Exception as e:
+        logger.warning(f"Failed to read Email Open Count for {page_id}: {e}")
+        return 0
+
+
+def _current_replied_count(page_id: str) -> int:
+    """Read current Emails Replied Count off a Contact page. 0 if missing."""
+    try:
+        resp = notion_request("GET", f"/pages/{page_id}")
+        if not resp:
+            return 0
+        props = resp.get("properties") or {}
+        cell = props.get(FIELD_EMAILS_REPLIED_COUNT) or {}
+        val = cell.get("number")
+        return int(val) if val is not None else 0
+    except Exception as e:
+        logger.warning(f"Failed to read Emails Replied Count for {page_id}: {e}")
+        return 0
+
+
+def _mirror_to_escalation_inbox(event_type: str, payload: dict) -> None:
+    """Best-effort: append the open/click to the escalation webhook inbox.
+
+    The escalation layer already accepts 'email_open' and 'email_reply' signals — letting
+    hot_lead_detector see it keeps both consumers (open_intent_scorer +
+    escalation) in sync. Failure is logged but does NOT propagate.
+    """
+    try:
+        esc = _lazy_import_escalation_live()
+        if esc is None:
+            return
+        # escalation_live requires contact_id; if we only have page_id, pass it
+        # through as contact_id — escalation's Notion query will match either.
+        mirror_payload = dict(payload)
+        if not mirror_payload.get("contact_id"):
+            mirror_payload["contact_id"] = (
+                payload.get("contact_page_id") or payload.get("email") or "unknown"
+            )
+        # Normalize event_type to escalation's accepted set
+        action = _OPEN_EVENT_ACTION.get(event_type, "open")
+        mirror_event = "email_reply" if action == "reply" else "email_open"
+        esc.append_webhook_event(mirror_event, mirror_payload)
+    except Exception as e:
+        logger.warning(f"Escalation mirror failed (non-fatal): {e}")
+
+
+@app.route("/webhook/open", methods=["POST"])
+def webhook_open():
+    """Apollo/ESP open/click/reply receiver → writes engagement fields to Notion.
+
+    Expected body (either email_open OR email_click):
+        {
+            "event_type": "email_open" | "email_click" | "email_reply" | "open" | "click" | "reply",
+            "payload": {
+                "contact_page_id": "<notion_page_id>",   # optional (fastest path)
+                "contact_id":      "<apollo_contact_id>", # or this
+                "email":           "foo@bar.com",         # or this
+                "opened_at":       "2026-04-20T10:30:00Z", # optional for opens
+                "clicked_at":      "2026-04-20T10:31:00Z", # optional for clicks
+                "url":             "https://muhide.com/...", # click target
+                "click_target":    "same as url",           # alias
+                "source":          "apollo" | "sendgrid" | "muhide"
+            }
+        }
+
+    Returns:
+        202 — queued + Notion updated
+        400 — validation failure
+        404 — contact not found (ESP should stop retrying)
+        401 — invalid signature
+        500 — server error
+    """
+    try:
+        request_body = request.get_data()
+        signature = request.headers.get("X-Webhook-Signature", "")
+        if signature and not verify_webhook_signature(request_body, signature):
+            logger.error("Invalid signature on /webhook/open")
+            return jsonify({"error": "Invalid signature"}), 401
+
+        body = request.get_json(silent=True) or {}
+        # Accept event under `event_type` (canonical), `type` (Apollo main webhook
+        # style), or `event` (some ESPs). Accept payload under `payload`, `data`,
+        # or (Apollo-flat) the top-level body itself.
+        event_type = (
+            body.get("event_type")
+            or body.get("type")
+            or body.get("event")
+            or ""
+        ).strip().lower()
+        payload = body.get("payload") or body.get("data") or {}
+        # Apollo-flat fallback: some Apollo emitters put contact fields on the
+        # top-level body (no nested `data`). Detect and lift.
+        if not payload and (body.get("contact_id") or body.get("email") or body.get("contact_page_id")):
+            payload = {k: v for k, v in body.items() if k not in ("event_type", "type", "event")}
+
+        # ── Validate event ──
+        if not event_type:
+            return jsonify({"error": "event_type required"}), 400
+        if event_type not in _ACCEPTED_OPEN_EVENTS:
+            return jsonify({
+                "error": f"unsupported event_type '{event_type}'",
+                "accepted": sorted(_ACCEPTED_OPEN_EVENTS),
+            }), 400
+        if not isinstance(payload, dict):
+            return jsonify({"error": "payload must be an object"}), 400
+
+        action = _OPEN_EVENT_ACTION[event_type]  # "open" | "click" | "reply"
+
+        # ── Resolve contact ──
+        page_id = _resolve_contact_page_id(payload)
+        if not page_id:
+            logger.warning(f"Open/click event — contact not found: {payload.get('email') or payload.get('contact_id') or '?'}")
+            return jsonify({
+                "error": "contact not found",
+                "hint": "include contact_page_id, contact_id, or email",
+            }), 404
+
+        # ── Build properties (read-modify-write for Email Open Count) ──
+        props: Dict = {}
+        now_iso = _iso_now()
+
+        if action == "open":
+            opened_at = _coerce_iso(payload.get("opened_at")) or now_iso
+            props[FIELD_LAST_OPENED_AT] = {"date": {"start": opened_at}}
+            props[FIELD_EMAIL_OPENED] = {"checkbox": True}
+            current = _current_open_count(page_id)
+            props[FIELD_EMAIL_OPEN_COUNT] = {"number": current + 1}
+
+        elif action == "click":
+            # A click implies an open — bump both counters.
+            clicked_at = _coerce_iso(payload.get("clicked_at")) or now_iso
+            opened_at = _coerce_iso(payload.get("opened_at")) or clicked_at
+            props[FIELD_CLICK_SIGNAL] = {"checkbox": True}
+            props[FIELD_LAST_CLICKED_AT] = {"date": {"start": clicked_at}}
+            props[FIELD_LAST_OPENED_AT] = {"date": {"start": opened_at}}
+            props[FIELD_EMAIL_OPENED] = {"checkbox": True}
+            target = (payload.get("url") or payload.get("click_target") or "").strip()
+            if target:
+                props[FIELD_CLICK_TARGET] = {
+                    "rich_text": [{"text": {"content": target[:2000]}}]
+                }
+            current = _current_open_count(page_id)
+            props[FIELD_EMAIL_OPEN_COUNT] = {"number": current + 1}
+
+        elif action == "reply":
+            props[FIELD_REPLIED] = {"checkbox": True}
+            props[FIELD_CONTACT_RESPONDED] = {"checkbox": True}
+            props[FIELD_OUTREACH_STATUS] = {"select": {"name": "Replied"}}
+            current = _current_replied_count(page_id)
+            props[FIELD_EMAILS_REPLIED_COUNT] = {"number": current + 1}
+
+        # ── Write to Notion ──
+        update_page(page_id, props)
+
+        # ── Mirror to escalation inbox (best-effort) ──
+        _mirror_to_escalation_inbox(event_type, payload)
+
+        logger.info(
+            f"{action} recorded: contact={page_id[:8]}... "
+            f"open_count={props.get(FIELD_EMAIL_OPEN_COUNT, {}).get('number')} "
+            f"target={(payload.get('url') or '')[:60]}"
+        )
+
+        return jsonify({
+            "status": "processed",
+            "action": action,
+            "event_type": event_type,
+            "contact_page_id": page_id,
+            "timestamp": datetime.now().isoformat(),
+        }), 202
+
+    except Exception as e:
+        logger.error(f"/webhook/open handler error: {e}")
+        return jsonify({"error": str(e)}), 500
+
+
 @app.route("/reload", methods=["POST"])
 def reload_lookups():
     """Force reload in-memory lookups from Notion (useful after manual edits)."""
@@ -676,13 +1015,26 @@ if __name__ == "__main__":
         logger.error("NOTION_DATABASE_ID_COMPANIES not set in .env")
         exit(1)
 
-    # Pre-load existing data into memory (same pattern as daily_sync.py)
-    logger.info("Pre-loading Notion data into memory...")
-    company_lookup = preload_companies()
-    contact_lookup = preload_contacts()
+    # Pre-load in a background thread so the server starts listening immediately.
+    # Real Apollo events that arrive before preload finishes will return 404; Apollo
+    # retries automatically. Synthetic tests with explicit contact_page_id bypass
+    # the lookup and work from second 0.
+    def _bg_preload() -> None:
+        global company_lookup, contact_lookup
+        try:
+            logger.info("Pre-loading Notion data into memory (background)...")
+            company_lookup = preload_companies()
+            logger.info(f"Preload: companies_loaded={len(company_lookup)}")
+            contact_lookup = preload_contacts()
+            logger.info(f"Preload: contacts_loaded={len(contact_lookup)}")
+            logger.info("Pre-load complete — full contact resolution is live.")
+        except Exception as e:
+            logger.error(f"Background preload failed: {e}")
+
+    threading.Thread(target=_bg_preload, daemon=True, name="preload").start()
 
     logger.info(f"Configuration validated")
-    logger.info(f"Server listening on 0.0.0.0:{SERVER_PORT}")
+    logger.info(f"Server listening on 0.0.0.0:{SERVER_PORT} (preload running in background)")
     logger.info(f"Webhook endpoint: http://YOUR_IP:{SERVER_PORT}/webhook")
     logger.info(f"Reload endpoint: POST http://YOUR_IP:{SERVER_PORT}/reload")
     logger.info("=" * 60)
