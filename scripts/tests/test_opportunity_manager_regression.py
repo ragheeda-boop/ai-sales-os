@@ -26,6 +26,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "meetings"))
 
 import opportunity_manager as om
+import opp_fetcher as opp_f
+import opp_payloads as opp_p
+import opp_stage_updater as opp_su
 from core.constants import MEETING_TYPE_DISCOVERY, MEETING_OUTCOME_POSITIVE
 
 
@@ -97,8 +100,8 @@ class TestCreateOpportunityPayload:
             created_props.update(props)
             return "new-opp-id"
 
-        original_create = om.create_page
-        om.create_page = mock_create_page
+        original_create = opp_p.create_page
+        opp_p.create_page = mock_create_page
         try:
             om.create_opportunity(
                 company_id="company-789",
@@ -109,7 +112,7 @@ class TestCreateOpportunityPayload:
                 dry_run=False,
             )
         finally:
-            om.create_page = original_create
+            opp_p.create_page = original_create
 
         # Verify payload keys
         assert om.FIELD_OPP_NAME in created_props
@@ -134,8 +137,8 @@ class TestCreateOpportunityPayload:
             created_props.update(props)
             return "id"
 
-        original_create = om.create_page
-        om.create_page = mock_create_page
+        original_create = opp_p.create_page
+        opp_p.create_page = mock_create_page
         try:
             om.create_opportunity(
                 company_id="company-789",
@@ -146,7 +149,7 @@ class TestCreateOpportunityPayload:
                 dry_run=False,
             )
         finally:
-            om.create_page = original_create
+            opp_p.create_page = original_create
 
         opp_name = created_props[om.FIELD_OPP_NAME]["title"][0]["text"]["content"]
         assert "Acme Corp" in opp_name
@@ -167,8 +170,8 @@ class TestCreateOpportunityPayload:
             created_props.update(props)
             return "id"
 
-        original_create = om.create_page
-        om.create_page = mock_create_page
+        original_create = opp_p.create_page
+        opp_p.create_page = mock_create_page
         try:
             om.create_opportunity(
                 company_id="company-789",
@@ -179,7 +182,7 @@ class TestCreateOpportunityPayload:
                 dry_run=False,
             )
         finally:
-            om.create_page = original_create
+            opp_p.create_page = original_create
 
         stage = created_props[om.FIELD_OPP_STAGE]["status"]["name"]
         assert stage == om.OPP_STAGE_NEGOTIATION
@@ -192,8 +195,8 @@ class TestCreateOpportunityPayload:
             created_props.update(props)
             return "id"
 
-        original_create = om.create_page
-        om.create_page = mock_create_page
+        original_create = opp_p.create_page
+        opp_p.create_page = mock_create_page
         try:
             om.create_opportunity(
                 company_id="company-789",
@@ -204,7 +207,7 @@ class TestCreateOpportunityPayload:
                 dry_run=False,
             )
         finally:
-            om.create_page = original_create
+            opp_p.create_page = original_create
 
         prob = created_props[om.FIELD_OPP_PROBABILITY]["select"]["name"]
         # Since sample_meetings has "Proposal" as best → stage = "Negotiation"
@@ -223,8 +226,8 @@ class TestCreateOpportunityPayload:
             created_props.update(props)
             return "id"
 
-        original_create = om.create_page
-        om.create_page = mock_create_page
+        original_create = opp_p.create_page
+        opp_p.create_page = mock_create_page
         try:
             om.create_opportunity(
                 company_id="company-789",
@@ -235,7 +238,7 @@ class TestCreateOpportunityPayload:
                 dry_run=False,
             )
         finally:
-            om.create_page = original_create
+            opp_p.create_page = original_create
 
         prob = created_props[om.FIELD_OPP_PROBABILITY]["select"]["name"]
         # AI prob 85% → maps to "90%" which is higher than stage default "25%"
@@ -253,8 +256,8 @@ class TestCreateOpportunityPayload:
             created_props.update(props)
             return "id"
 
-        original_create = om.create_page
-        om.create_page = mock_create_page
+        original_create = opp_p.create_page
+        opp_p.create_page = mock_create_page
         try:
             om.create_opportunity(
                 company_id="company-789",
@@ -265,7 +268,7 @@ class TestCreateOpportunityPayload:
                 dry_run=False,
             )
         finally:
-            om.create_page = original_create
+            opp_p.create_page = original_create
 
         assert created_props[om.FIELD_OPP_DECISION_MAKER_IDENTIFIED]["checkbox"] is True
 
@@ -281,8 +284,8 @@ class TestCreateOpportunityPayload:
             created_props.update(props)
             return "id"
 
-        original_create = om.create_page
-        om.create_page = mock_create_page
+        original_create = opp_p.create_page
+        opp_p.create_page = mock_create_page
         try:
             om.create_opportunity(
                 company_id="company-789",
@@ -293,7 +296,7 @@ class TestCreateOpportunityPayload:
                 dry_run=False,
             )
         finally:
-            om.create_page = original_create
+            opp_p.create_page = original_create
 
         rev_priority = created_props[om.FIELD_OPP_REVENUE_PRIORITY]["select"]["name"]
         assert rev_priority == "Tier 1"
@@ -306,8 +309,8 @@ class TestCreateOpportunityPayload:
             created_props.update(props)
             return "id"
 
-        original_create = om.create_page
-        om.create_page = mock_create_page
+        original_create = opp_p.create_page
+        opp_p.create_page = mock_create_page
         try:
             om.create_opportunity(
                 company_id="company-789",
@@ -318,7 +321,7 @@ class TestCreateOpportunityPayload:
                 dry_run=False,
             )
         finally:
-            om.create_page = original_create
+            opp_p.create_page = original_create
 
         close_date = created_props[om.FIELD_OPP_EXPECTED_CLOSE]["date"]["start"]
         # Should be ~90 days from 2026-05-10 (latest meeting)
@@ -344,7 +347,7 @@ class TestFetchPositiveMeetings:
 
     def test_returns_empty_if_no_db(self, monkeypatch):
         """If NOTION_DATABASE_ID_MEETINGS is empty, return []."""
-        monkeypatch.setattr(om, "NOTION_DATABASE_ID_MEETINGS", None)
+        monkeypatch.setattr(opp_f, "NOTION_DATABASE_ID_MEETINGS", None)
         result = om.fetch_positive_meetings_without_opportunity()
         assert result == []
 
@@ -371,8 +374,8 @@ class TestFetchPositiveMeetings:
             def json(self):
                 return {"results": [mock_meeting], "has_more": False}
 
-        monkeypatch.setattr(om, "NOTION_DATABASE_ID_MEETINGS", "db-id")
-        monkeypatch.setattr(om, "notion_request", lambda *a, **k: MockResp())
+        monkeypatch.setattr(opp_f, "NOTION_DATABASE_ID_MEETINGS", "db-id")
+        monkeypatch.setattr(opp_f, "notion_request", lambda *a, **k: MockResp())
 
         result = om.fetch_positive_meetings_without_opportunity()
         assert len(result) == 1
@@ -391,7 +394,7 @@ class TestFetchExistingOpportunities:
     """Lock the duplicate prevention logic (one opp per company)."""
 
     def test_returns_empty_if_no_db(self, monkeypatch):
-        monkeypatch.setattr(om, "NOTION_DATABASE_ID_OPPORTUNITIES", None)
+        monkeypatch.setattr(opp_f, "NOTION_DATABASE_ID_OPPORTUNITIES", None)
         result = om.fetch_existing_opportunities_for_companies(["company-1"])
         assert result == {}
 
@@ -409,8 +412,8 @@ class TestFetchExistingOpportunities:
             def json(self):
                 return {"results": [mock_opp], "has_more": False}
 
-        monkeypatch.setattr(om, "NOTION_DATABASE_ID_OPPORTUNITIES", "db-id")
-        monkeypatch.setattr(om, "notion_request", lambda *a, **k: MockResp())
+        monkeypatch.setattr(opp_f, "NOTION_DATABASE_ID_OPPORTUNITIES", "db-id")
+        monkeypatch.setattr(opp_f, "notion_request", lambda *a, **k: MockResp())
 
         result = om.fetch_existing_opportunities_for_companies(["company-1"])
         assert "company-1" in result
@@ -436,8 +439,8 @@ class TestUpdateCompanyStage:
             def json(self):
                 return mock_page
 
-        monkeypatch.setattr(om, "notion_request", lambda *a, **k: MockResp())
-        monkeypatch.setattr(om, "update_page", lambda *a, **k: True)
+        monkeypatch.setattr(opp_su, "notion_request", lambda *a, **k: MockResp())
+        monkeypatch.setattr(opp_su, "update_page", lambda *a, **k: True)
 
         result = om.update_company_stage_to_opportunity("company-1", dry_run=False)
         assert result is False  # Skipped because terminal
@@ -457,8 +460,8 @@ class TestUpdateCompanyStage:
             def json(self):
                 return mock_page
 
-        monkeypatch.setattr(om, "notion_request", lambda *a, **k: MockResp())
-        monkeypatch.setattr(om, "update_page", lambda *a, **k: True)
+        monkeypatch.setattr(opp_su, "notion_request", lambda *a, **k: MockResp())
+        monkeypatch.setattr(opp_su, "update_page", lambda *a, **k: True)
 
         # update_company_stage_to_opportunity targets "Opportunity"
         # If current is "Negotiation" and target is "Opportunity", NOT regression
@@ -476,8 +479,8 @@ class TestUpdateCompanyStage:
             api_called = True
             return True
 
-        monkeypatch.setattr(om, "update_page", mock_update_page)
-        monkeypatch.setattr(om, "notion_request", lambda *a, **k: MockResp())
+        monkeypatch.setattr(opp_su, "update_page", mock_update_page)
+        monkeypatch.setattr(opp_su, "notion_request", lambda *a, **k: MockResp())
 
         class MockResp:
             def json(self):
@@ -501,7 +504,7 @@ class TestLinkMeetingToOpportunity:
         def mock_update_page(*a, **k):
             raise Exception("API error")
 
-        monkeypatch.setattr(om, "update_page", mock_update_page)
+        monkeypatch.setattr(opp_p, "update_page", mock_update_page)
 
         result = om.link_meeting_to_opportunity("meeting-1", "opp-1", dry_run=False)
         assert result is False
@@ -520,7 +523,7 @@ class TestUpdateContactOppCreated:
         def mock_update_page(*a, **k):
             raise Exception("API error")
 
-        monkeypatch.setattr(om, "update_page", mock_update_page)
+        monkeypatch.setattr(opp_p, "update_page", mock_update_page)
 
         result = om.update_contact_opportunity_created("contact-1", dry_run=False)
         assert result is False
@@ -560,8 +563,8 @@ class TestFailureHandling:
         def mock_create_page(db_id, props):
             raise Exception("API error")
 
-        original_create = om.create_page
-        om.create_page = mock_create_page
+        original_create = opp_p.create_page
+        opp_p.create_page = mock_create_page
         try:
             result = om.create_opportunity(
                 company_id="company-789",
@@ -572,7 +575,7 @@ class TestFailureHandling:
                 dry_run=False,
             )
         finally:
-            om.create_page = original_create
+            opp_p.create_page = original_create
 
         assert result is None
 
@@ -581,8 +584,8 @@ class TestFailureHandling:
         def mock_notion_request(*a, **k):
             raise Exception("API error")
 
-        monkeypatch.setattr(om, "NOTION_DATABASE_ID_MEETINGS", "db-id")
-        monkeypatch.setattr(om, "notion_request", mock_notion_request)
+        monkeypatch.setattr(opp_f, "NOTION_DATABASE_ID_MEETINGS", "db-id")
+        monkeypatch.setattr(opp_f, "notion_request", mock_notion_request)
 
         result = om.fetch_positive_meetings_without_opportunity()
         assert result == []
@@ -605,8 +608,8 @@ class TestSnapshotPayloads:
             created_props.update(props)
             return "id"
 
-        original_create = om.create_page
-        om.create_page = mock_create_page
+        original_create = opp_p.create_page
+        opp_p.create_page = mock_create_page
         try:
             om.create_opportunity(
                 company_id="company-789",
@@ -617,7 +620,7 @@ class TestSnapshotPayloads:
                 dry_run=False,
             )
         finally:
-            om.create_page = original_create
+            opp_p.create_page = original_create
 
         # Snapshot key properties
         snapshot = {
