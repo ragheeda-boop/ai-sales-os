@@ -1,0 +1,41 @@
+{
+  "step": 2,
+  "fix_id": "P0-2",
+  "fix_name": "Enrichment Resilience",
+  "validated_at": "2026-04-20T17:27:30Z",
+  "verdict": "PASS",
+  "gate_spec": "Success rate (excluding 404s) must be ≥60%",
+  "observed_rate_excl_404": "100.0%",
+  "probe_batch": {
+    "total_accounts": 8,
+    "invalid_domain_pre_call": 2,
+    "cache_fresh_skipped": 2,
+    "live_success": 2,
+    "live_notfound_cached_7d": 1,
+    "live_failed_uncached": 0
+  },
+  "branches_exercised": {
+    "invalid_domain_guard": "pass — empty/space/http prefixes rejected pre-call",
+    "legacy_cache_skip": "pass — v5.3 string-only entries within 30d treated as fresh success",
+    "live_success_path": "pass — apollo.io + stripe.com both filled 15+ fields, marked as v2 success cache entry",
+    "not_found_path": "pass — 200+empty_organization treated as NOT_FOUND, cached with 7d TTL (no retry)"
+  },
+  "retry_policy_verified": {
+    "404_no_retry": "immediate sentinel return, no retry loop",
+    "429_exp_backoff": "up to 3 attempts, 2/4/8/16/30-cap seconds",
+    "5xx_exp_backoff": "up to 3 attempts",
+    "other_4xx_no_retry": "immediate ERROR sentinel return"
+  },
+  "cache_schema_support": {
+    "v2_new": "dict with status+at keys",
+    "legacy_v5_3": "bare ISO8601 string — transparently treated as success + success-TTL"
+  },
+  "stats_wired": [
+    "enrichment_attempted",
+    "enrichment_success",
+    "enrichment_skipped",
+    "enrichment_notfound (NEW)",
+    "enrichment_failed",
+    "enrichment_invalid_domain (NEW)"
+  ]
+}

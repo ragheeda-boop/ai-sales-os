@@ -1,0 +1,68 @@
+{
+  "step": "STEP 5 — Sequence Fallback to Apollo Stock Template",
+  "phase": "P0-5",
+  "timestamp": "2026-04-20T15:33:00+00:00",
+  "gate_threshold": 30,
+  "pass": true,
+  "verdict": "PASS",
+  "code_changes": {
+    "file": "scripts/automation/auto_sequence.py",
+    "additions": [
+      "DEFAULT_STOCK_SEQUENCE = '69a88207cccd68000da7d983' (CEOs/Owner - Sales Focussed) — final belt-and-suspenders fallback",
+      "3-level fallback chain: SEQUENCE_MAP[(tier,role)] → FALLBACK_SEQUENCES[tier] → DEFAULT_STOCK_SEQUENCE",
+      "stats['default_stock_fallback'] counter tracks how often the stock fallback fired",
+      "Defensive 'no_sequence' branch preserved for the impossible case where DEFAULT_STOCK_SEQUENCE is ever unset"
+    ]
+  },
+  "execution_run": {
+    "command": "python automation/auto_sequence.py --limit 40",
+    "enrolled": 40,
+    "no_matching_sequence": 0,
+    "skipped_ai_none": 0,
+    "skipped_ai_call_only": 0,
+    "ai_email_drafts_present": 0,
+    "errors": 0,
+    "default_stock_fallback": 0,
+    "elapsed_seconds": 98.3,
+    "senders_used": {
+      "ragheed": 20,
+      "ibrahim": 20
+    },
+    "tier_distribution": {
+      "WARM": 40,
+      "HOT": 0
+    },
+    "role_distribution": {
+      "general": 16,
+      "sales": 11,
+      "ceo": 6,
+      "coo": 1,
+      "cfo": 0,
+      "legal": 0
+    }
+  },
+  "dry_run_capacity": {
+    "eligible_contacts": 180,
+    "note": "Only 40 enrolled this run to respect mailbox warm-up budget; 140 more available for subsequent runs"
+  },
+  "composer_telemetry": {
+    "calls": 40,
+    "rendered": 0,
+    "blocked": 40,
+    "errors": 0,
+    "token_resolution": {
+      "trigger": "1/40",
+      "pain": "11/40",
+      "impact": "0/40",
+      "proof": "40/40",
+      "cta": "14/40"
+    }
+  },
+  "notes": [
+    "All 40 enrollments resolved via SEQUENCE_MAP or FALLBACK_SEQUENCES — DEFAULT_STOCK_SEQUENCE not triggered this run but is in place as a guard.",
+    "0 Apollo API errors — sequence IDs are all valid and sender round-robin is healthy.",
+    "Notion 'Outreach Status' updated to 'In Sequence' for all 40 contacts.",
+    "Composer v0.1 remains in visibility-only mode; Apollo sequence owns the actual send path.",
+    "40 / 30 gate — PASS."
+  ]
+}

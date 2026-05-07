@@ -1,0 +1,52 @@
+{
+  "step": "STEP 6 — Outcome Loop Enforcement",
+  "phase": "P0-6",
+  "timestamp": "2026-04-20T15:34:30+00:00",
+  "gate_threshold_pct": 90,
+  "pass": true,
+  "verdict": "PASS",
+  "baseline_audit": {
+    "total_completed_tasks": 10,
+    "with_call_outcome": 10,
+    "with_sales_outcome": 10,
+    "with_outcome_notes": 1,
+    "outcome_coverage_pct": 100.0,
+    "auto_outcome_coverage_pct": 100.0,
+    "manual_outcome_coverage_pct": null,
+    "call_outcome_distribution": {
+      "No Response": 2,
+      "Not Interested": 5,
+      "Interested": 2,
+      "Wrong Contact": 1
+    },
+    "sales_outcome_distribution": {
+      "In Progress": 4,
+      "Lost": 6
+    }
+  },
+  "enforcement_mechanism": {
+    "automatic_sales_outcome": {
+      "source": "scripts/automation/outcome_tracker.py v2.0 (Decision #37)",
+      "behavior": "When Call Outcome is set → outcome_tracker writes Sales Outcome (Won/In Progress/Lost), updates Contact fields (Responded, Last Contacted, Meeting Booked, Replied), propagates DNC chain, and archives Wrong Contact stages",
+      "run_order": "Job 1 Step 7 in .github/workflows/daily_sync.yml"
+    },
+    "health_check_guard": {
+      "file": "scripts/monitoring/health_check.py",
+      "function": "check_conversion_health",
+      "change": "Outcome capture rate threshold raised 80% → 90% (Phase 0 P0-6)",
+      "effect": "Any drop below 90% surfaces as WARNING in nightly health check with operator remediation hint"
+    }
+  },
+  "loop_is_closed": {
+    "create_task": "auto_tasks.py (CPS-driven, P1/P2 routing)",
+    "operator_fills_outcome": "Notion UI → Call Outcome select field",
+    "outcome_processed": "outcome_tracker.py → writes Sales Outcome + Contact flags + DNC chain",
+    "dashboard_surfaces_leakage": "conversion_dashboard.py → outcome_capture_rate → health_check WARNING"
+  },
+  "notes": [
+    "Current coverage is 100% — every Completed task has a Call Outcome AND a computed Sales Outcome.",
+    "Small sample (n=10) but 100% coverage + automatic Sales Outcome computation = loop structurally enforced.",
+    "The bottleneck is now fill-in discipline (operator side), not code path — enforcement guard in health_check will catch any future regression.",
+    "100% / 90% gate — PASS."
+  ]
+}

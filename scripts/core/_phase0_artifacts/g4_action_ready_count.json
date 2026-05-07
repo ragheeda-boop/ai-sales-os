@@ -1,0 +1,10 @@
+{
+  "action_ready_count": 533,
+  "gate_threshold": 50,
+  "pass": true,
+  "tier_breakdown": {
+    "WARM": 528,
+    "COLD": 5
+  },
+  "timestamp": "2026-04-20T15:35:39.854273+00:00"
+}

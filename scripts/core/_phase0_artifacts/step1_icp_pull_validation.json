@@ -1,0 +1,72 @@
+{
+  "filter_active": true,
+  "include_adjacent": false,
+  "contacts": {
+    "total": 50,
+    "match_country_pct": 100.0,
+    "match_sector_pct": 94.0,
+    "match_seniority_pct": 100.0,
+    "match_icp_pct": 94.0,
+    "sector_breakdown": {
+      "construction": 38,
+      "medical": 9,
+      "(unknown)": 3
+    },
+    "top_countries": {
+      "saudi arabia": 50
+    },
+    "top_seniorities": {
+      "c_suite": 31,
+      "vp": 15,
+      "founder": 2,
+      "director": 2
+    },
+    "top_orgs": {
+      "El Seif Engineering Contracting": 13,
+      "GT Medical": 4,
+      "Yamama Cement": 3,
+      "Plastbau Arabia Co. LTD": 3,
+      "Arkaz Alsharq Building Materials (ARKAZ)": 2,
+      "Arabian Medical Products Manufacturing Co. (ENAYAH)": 2,
+      "Arabian Cement": 2,
+      "Madar Building Materials": 1,
+      "SAUDI EMAR": 1,
+      "Universal Building Materials Merchants CO LTD.": 1
+    }
+  },
+  "accounts": {
+    "total": 50,
+    "match_country_pct": 100.0,
+    "match_sector_pct": 86.0,
+    "match_icp_pct": 86.0,
+    "sector_breakdown": {
+      "medical": 23,
+      "construction": 20,
+      "(unknown)": 7
+    },
+    "top_countries": {
+      "saudi arabia": 50
+    },
+    "top_orgs": {
+      "Modern Factory for Steel Industries Co. Ltd.": 1,
+      "ALSAEDY Hospital MECCA": 1,
+      "مختبرات وريد الطبية Wareed Medical Laboratories": 1,
+      "Minwal Electromechanical": 1,
+      "Balsam Medical Care": 1,
+      "Trading and Development Partnership": 1,
+      "SAUDI ABV GENERAL CONTRACTORS COMPANY LIMITED": 1,
+      "Mastoura Contracting Company Ltd": 1,
+      "Andalusia Dental Centers": 1,
+      "مستشفى د. خالد الرحيمي Dr. Khalid Alruhaimi Hospital": 1
+    }
+  },
+  "overall": {
+    "total_records": 100,
+    "match_icp_pct": 90.0,
+    "match_sector_pct": 90.0,
+    "match_country_pct": 100.0,
+    "threshold_pct": 80.0,
+    "gate_g1_passed": true,
+    "note": "Apollo search responses DO NOT include industry, employees, or reliable seniority — those are routed to enrichment endpoints. Sector is inferred from organization name + domain keyword hints. Employees is unmeasurable at this stage and is not gated."
+  }
+}

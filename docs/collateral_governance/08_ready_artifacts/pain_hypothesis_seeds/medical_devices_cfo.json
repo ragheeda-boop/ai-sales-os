@@ -1,0 +1,62 @@
+{
+  "_comment": "Seed Pain Hypothesis for Medical Devices Importer × CFO. Replaces data/cache/pain_hypothesis/seed-banking-cfo-ksa-001.json as the composer fallback seed. Also serves as reference shape for 5 other canonical segment seeds.",
+  "schema_version": "1.0",
+  "generated_at": "2026-04-23T00:00:00+00:00",
+  "company_notion_id": "seed-medical-cfo-ksa-001",
+  "account_pain": {
+    "summary": "Medical-devices importer CFO carries 60-120 day supplier-LC cycles with SAR 3-10M trapped in working capital per shipment cohort; aging AR from hospital buyers compounds the cash trap.",
+    "primary_angle": "cash",
+    "confidence": 0.70
+  },
+  "why_now": "Hospital procurement cycles lengthened through 2025 (collateral: Tarmeem / Buyer-Kit list healthcare as target); private-hospital chain consolidation is increasing buyer concentration risk for device importers.",
+  "opening_hook": "Medical-device importers in KSA carry 60-120 day LC cycles on supplier side while hospital buyers stretch payment — MUHIDE is the governance layer banks and insurers recognise, so your receivables become financeable.",
+  "pain_pillars": [
+    {
+      "name": "LC-cycle cash trap",
+      "evidence": "Collateral (Thimar flyer) positions 'up to 24-month purchase financing' as the antidote — implying observed 60-120d LC cycles in the target segment.",
+      "angle": "cash"
+    },
+    {
+      "name": "Hospital-buyer AR aging",
+      "evidence": "Collateral (TCI flyer) targets 'protect receivables' — single-buyer policy minimum SAR 3.75M coverage suggests segment-typical buyer exposures at this scale.",
+      "angle": "risk"
+    },
+    {
+      "name": "Manual delivery acceptance + dispute risk",
+      "evidence": "Collateral (pitch slide 8 pain #3): 'sellers' reliance on manual acceptance of deliveries by buyers'.",
+      "angle": "clarity"
+    }
+  ],
+  "personas": {
+    "cfo": {
+      "pain": "Your LC commitments with suppliers are fixed, but your receivables from hospital buyers age 90-120 days — the working capital trapped in that gap is your biggest unplanned treasury line.",
+      "language": {
+        "en": "Your LC commitments with suppliers are fixed, but your receivables from hospital buyers age 90-120 days — the working capital trapped in that gap is your biggest unplanned treasury line.",
+        "ar": "التزاماتك الاعتمادية مع المورّدين مثبّتة، لكن مستحقاتك من المستشفيات المشترية تتقادم 90-120 يوماً — ورأس المال العامل المحتبس في هذه الفجوة يمثّل أكبر بند خزينة غير مخطط له."
+      }
+    },
+    "ceo": {
+      "pain": "Growth in volume depends on your ability to carry longer LC cycles without breaking cash — the supplier side can be renegotiated, but the buyer side needs evidence to insure.",
+      "language": {
+        "en": "Growth in volume depends on your ability to carry longer LC cycles without breaking cash — the supplier side can be renegotiated, but the buyer side needs evidence to insure.",
+        "ar": "نمو حجم الأعمال يعتمد على قدرتك على تحمّل دورات اعتماد أطول دون أن تنكسر السيولة — يمكن التفاوض على جانب المورّد، لكن جانب المشتري يحتاج إلى إثبات قابل للتأمين."
+      }
+    },
+    "legal": {
+      "pain": "Your supplier LCs are formal; your buyer acceptance chain is email + WhatsApp + Excel — the dispute that will cost you the most is the one where you can't prove delivery.",
+      "language": {
+        "en": "Your supplier LCs are formal; your buyer acceptance chain is email + WhatsApp + Excel — the dispute that will cost you the most is the one where you can't prove delivery.",
+        "ar": "اعتماداتك المستندية مع المورّدين رسمية؛ أما سلسلة قبول التسليم لدى المشتري فهي بريد إلكتروني وواتساب وإكسل — والنزاع الذي سيكلّفك الأغلى هو الذي لا تستطيع فيه إثبات التسليم."
+      }
+    }
+  },
+  "primary_persona": "cfo",
+  "anti_icp_risk": {
+    "flag": false,
+    "reason": null
+  },
+  "disqualify": false,
+  "disqualify_reason": null,
+  "tags": ["medical_devices", "ksa", "sme", "importer", "collateral_seed", "doctrine_v2"],
+  "source": "collateral_v1.0:2026-04-23 — anchored on pitch deck pains 2,3,5; Thimar + TCI + Ta'ajeer Invoice flyers. Replaces seed-banking-cfo-ksa-001 as composer fallback seed."
+}

@@ -1,0 +1,72 @@
+{
+  "step": "V12 D1-A — schema inspection",
+  "timestamp": "2026-04-20T16:06:06.531176+00:00",
+  "contacts": {
+    "db_id": "9ca842d20aa9460bbdd958d0aa940d9c",
+    "total_properties": 87,
+    "required_count": 9,
+    "existing_count": 0,
+    "missing_count": 9,
+    "mismatch_count": 0,
+    "details": {
+      "exists": [],
+      "missing": [
+        {
+          "name": "Open Intent Tier",
+          "expected_type": "select"
+        },
+        {
+          "name": "Open Intent Score",
+          "expected_type": "number"
+        },
+        {
+          "name": "Last Opened At",
+          "expected_type": "date"
+        },
+        {
+          "name": "Click Signal",
+          "expected_type": "checkbox"
+        },
+        {
+          "name": "Last Clicked At",
+          "expected_type": "date"
+        },
+        {
+          "name": "Click Target",
+          "expected_type": "rich_text"
+        },
+        {
+          "name": "Silent Interest",
+          "expected_type": "checkbox"
+        },
+        {
+          "name": "Multi-Open Triggered",
+          "expected_type": "checkbox"
+        },
+        {
+          "name": "Recommended Next Channel",
+          "expected_type": "select"
+        }
+      ],
+      "type_mismatch": []
+    }
+  },
+  "companies": {
+    "db_id": "331e04a62da74afe9ab6b0efead39200",
+    "total_properties": 91,
+    "required_count": 1,
+    "existing_count": 0,
+    "missing_count": 1,
+    "mismatch_count": 0,
+    "details": {
+      "exists": [],
+      "missing": [
+        {
+          "name": "Account Open Heat",
+          "expected_type": "number"
+        }
+      ],
+      "type_mismatch": []
+    }
+  }
+}

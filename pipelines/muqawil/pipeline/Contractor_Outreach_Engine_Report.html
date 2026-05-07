@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Contractor Outreach Engine — Final Execution Report</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --orange: #F57C1E;
+    --black: #151214;
+    --light: #FAFAFA;
+    --green: #22c55e;
+    --blue: #3b82f6;
+    --red: #ef4444;
+    --yellow: #eab308;
+    --gray: #6b7280;
+    --purple: #8b5cf6;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f1f5f9; color: var(--black); direction: ltr; }
+  .header { background: linear-gradient(135deg, var(--black) 0%, #2d2730 100%); color: white; padding: 32px 40px; }
+  .header h1 { font-size: 28px; margin-bottom: 4px; }
+  .header .subtitle { color: var(--orange); font-size: 16px; font-weight: 600; }
+  .header .meta { color: #9ca3af; font-size: 13px; margin-top: 8px; }
+  .container { max-width: 1200px; margin: 0 auto; padding: 24px; }
+  .kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 24px; }
+  .kpi { background: white; border-radius: 12px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); text-align: center; }
+  .kpi .value { font-size: 32px; font-weight: 700; color: var(--black); }
+  .kpi .label { font-size: 13px; color: var(--gray); margin-top: 4px; }
+  .kpi.orange .value { color: var(--orange); }
+  .kpi.green .value { color: var(--green); }
+  .kpi.blue .value { color: var(--blue); }
+  .kpi.red .value { color: var(--red); }
+  .kpi.purple .value { color: var(--purple); }
+  .section { background: white; border-radius: 12px; padding: 24px; margin-bottom: 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+  .section h2 { font-size: 18px; margin-bottom: 16px; color: var(--black); border-bottom: 2px solid var(--orange); padding-bottom: 8px; display: inline-block; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 24px; }
+  @media (max-width: 768px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { background: #f8fafc; text-align: left; padding: 10px 12px; font-weight: 600; color: var(--gray); border-bottom: 2px solid #e2e8f0; }
+  td { padding: 10px 12px; border-bottom: 1px solid #f1f5f9; }
+  tr:hover td { background: #fefce8; }
+  .badge { display: inline-block; padding: 2px 10px; border-radius: 12px; font-size: 12px; font-weight: 600; }
+  .badge-red { background: #fef2f2; color: var(--red); }
+  .badge-orange { background: #fff7ed; color: #ea580c; }
+  .badge-yellow { background: #fefce8; color: #ca8a04; }
+  .badge-gray { background: #f3f4f6; color: var(--gray); }
+  .badge-green { background: #f0fdf4; color: #16a34a; }
+  .badge-blue { background: #eff6ff; color: #2563eb; }
+  .chart-container { position: relative; height: 280px; }
+  .rollout-timeline { display: flex; gap: 0; margin-top: 16px; }
+  .rollout-block { flex: 1; padding: 16px; text-align: center; color: white; font-weight: 600; }
+  .rollout-block .count { font-size: 24px; }
+  .rollout-block .weeks { font-size: 12px; opacity: 0.8; margin-top: 4px; }
+  .template-card { background: #f8fafc; border-radius: 8px; padding: 16px; margin-bottom: 12px; border-left: 4px solid var(--orange); }
+  .template-card .code { font-weight: 700; color: var(--orange); font-size: 13px; }
+  .template-card .channel { font-size: 12px; color: var(--gray); }
+  .template-card .subject { font-size: 14px; margin-top: 4px; font-weight: 600; }
+  .status-bar { height: 32px; display: flex; border-radius: 8px; overflow: hidden; margin: 12px 0; }
+  .status-bar div { display: flex; align-items: center; justify-content: center; color: white; font-size: 12px; font-weight: 600; }
+  .footer { text-align: center; padding: 24px; color: var(--gray); font-size: 13px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>Contractor Outreach Engine — Final Execution Report</h1>
+  <div class="subtitle">MUHIDE | AI Sales OS — Muqawil Pipeline</div>
+  <div class="meta">Generated: April 22, 2026 | Database: 🏗️ مقاولين - هيئة المقاولين | 57,147 records | 9 new Notion fields | 5 execution views</div>
+</div>
+
+<div class="container">
+
+  <!-- KPI Row -->
+  <div class="kpi-row">
+    <div class="kpi orange"><div class="value">57,147</div><div class="label">Total Contractors</div></div>
+    <div class="kpi green"><div class="value">57,147</div><div class="label">Notion Pages Updated</div></div>
+    <div class="kpi blue"><div class="value">1,717</div><div class="label">WhatsApp Ready</div></div>
+    <div class="kpi purple"><div class="value">55,429</div><div class="label">Email Ready</div></div>
+    <div class="kpi red"><div class="value">0</div><div class="label">Push Failures</div></div>
+  </div>
+
+  <!-- Phone Normalization + Channel Split -->
+  <div class="section">
+    <h2>Phone Normalization & Channel Assignment</h2>
+    <div class="grid-2">
+      <div>
+        <div class="chart-container"><canvas id="phoneChart"></canvas></div>
+      </div>
+      <div>
+        <table>
+          <tr><th>Phone Type</th><th>Count</th><th>%</th></tr>
+          <tr><td><span class="badge badge-green">Mobile (WhatsApp)</span></td><td>1,717</td><td>3.0%</td></tr>
+          <tr><td><span class="badge badge-blue">Landline</span></td><td>1,629</td><td>2.9%</td></tr>
+          <tr><td><span class="badge badge-red">Invalid</span></td><td>216</td><td>0.4%</td></tr>
+          <tr><td><span class="badge badge-gray">No Phone</span></td><td>53,505</td><td>93.6%</td></tr>
+        </table>
+        <div style="margin-top:16px">
+          <table>
+            <tr><th>Outreach Channel</th><th>Count</th><th>%</th></tr>
+            <tr><td><span class="badge badge-green">WhatsApp</span></td><td>1,717</td><td>3.0%</td></tr>
+            <tr><td><span class="badge badge-orange">Email</span></td><td>55,429</td><td>97.0%</td></tr>
+            <tr><td><span class="badge badge-gray">None</span></td><td>1</td><td>0.0%</td></tr>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Priority Buckets -->
+  <div class="section">
+    <h2>Contact Priority Buckets</h2>
+    <div class="grid-2">
+      <div>
+        <div class="chart-container"><canvas id="priorityChart"></canvas></div>
+      </div>
+      <div>
+        <table>
+          <tr><th>Bucket</th><th>Count</th><th>Touches</th><th>Spacing</th><th>Total Touches</th></tr>
+          <tr><td><span class="badge badge-red">High Touch</span></td><td>120</td><td>5</td><td>2 days</td><td>600</td></tr>
+          <tr><td><span class="badge badge-orange">Standard</span></td><td>2,027</td><td>3</td><td>3 days</td><td>6,081</td></tr>
+          <tr><td><span class="badge badge-yellow">Low Touch</span></td><td>54,999</td><td>2</td><td>5 days</td><td>109,998</td></tr>
+          <tr><td><span class="badge badge-gray">Monitor</span></td><td>1</td><td>0</td><td>—</td><td>0</td></tr>
+        </table>
+        <div style="margin-top:16px; padding:12px; background:#fefce8; border-radius:8px; font-size:13px;">
+          <strong>Total outreach touches required:</strong> 116,679<br>
+          High Touch get 5 multi-channel touches (WhatsApp → Call → Email).<br>
+          Standard get 3 touches (primary channel + follow-ups).<br>
+          Low Touch get 2 touches (email only).
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Region Rollout -->
+  <div class="section">
+    <h2>Geographic Rollout Plan</h2>
+    <div class="rollout-timeline">
+      <div class="rollout-block" style="background:#3b82f6;border-radius:8px 0 0 8px;flex:2.5">
+        <div>Central</div><div class="count">24,785</div><div class="weeks">Week 1-2</div>
+      </div>
+      <div class="rollout-block" style="background:#22c55e;flex:0.8">
+        <div>Eastern</div><div class="count">7,864</div><div class="weeks">Week 3-4</div>
+      </div>
+      <div class="rollout-block" style="background:#F57C1E;flex:1.3">
+        <div>Western</div><div class="count">13,488</div><div class="weeks">Week 5-6</div>
+      </div>
+      <div class="rollout-block" style="background:#8b5cf6;flex:0.7">
+        <div>Southern</div><div class="count">7,405</div><div class="weeks">Week 7</div>
+      </div>
+      <div class="rollout-block" style="background:#6b7280;border-radius:0 8px 8px 0;flex:0.4">
+        <div>Northern</div><div class="count">2,115</div><div class="weeks">Week 8</div>
+      </div>
+    </div>
+    <div style="margin-top:16px">
+      <div class="chart-container"><canvas id="regionChart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Daily Volume Recommendations -->
+  <div class="section">
+    <h2>Daily Execution Targets</h2>
+    <div class="grid-3">
+      <div style="text-align:center;padding:20px;background:#f0fdf4;border-radius:12px;">
+        <div style="font-size:48px;font-weight:700;color:#16a34a;">50</div>
+        <div style="font-size:14px;color:var(--gray);">WhatsApp / day</div>
+        <div style="font-size:12px;color:#16a34a;margin-top:4px;">Pool: 1,717 → 34 business days</div>
+      </div>
+      <div style="text-align:center;padding:20px;background:#eff6ff;border-radius:12px;">
+        <div style="font-size:48px;font-weight:700;color:#2563eb;">100</div>
+        <div style="font-size:14px;color:var(--gray);">Emails / day</div>
+        <div style="font-size:12px;color:#2563eb;margin-top:4px;">Pool: 55,429 → 554 business days</div>
+      </div>
+      <div style="text-align:center;padding:20px;background:#fefce8;border-radius:12px;">
+        <div style="font-size:48px;font-weight:700;color:#ca8a04;">150</div>
+        <div style="font-size:14px;color:var(--gray);">Total daily capacity</div>
+        <div style="font-size:12px;color:#ca8a04;margin-top:4px;">Ramp: start 50 → scale to 150</div>
+      </div>
+    </div>
+    <div style="margin-top:16px; padding:16px; background:#f8fafc; border-radius:8px;">
+      <strong>Execution Priority Order (daily):</strong>
+      <ol style="margin-top:8px;padding-left:24px;font-size:14px;line-height:2;">
+        <li><strong>High Touch WhatsApp</strong> — 📞 view → click WhatsApp links → send WA-HT-01 template</li>
+        <li><strong>High Touch Call</strong> — same contacts who have landlines → use CALL-HT-01 script</li>
+        <li><strong>Standard WhatsApp</strong> — 💬 view → send WA-ST-01 template</li>
+        <li><strong>Standard Email</strong> — ✉️ view → send EM-ST-01 template (batch via Apollo or direct)</li>
+        <li><strong>Low Touch Email</strong> — ✉️ view → send EM-LT-01 template (bulk)</li>
+      </ol>
+    </div>
+  </div>
+
+  <!-- Message Templates -->
+  <div class="section">
+    <h2>Message Templates (8 Scripts)</h2>
+    <div class="grid-2">
+      <div>
+        <div class="template-card">
+          <span class="code">WA-HT-01</span> <span class="channel">WhatsApp / High Touch</span>
+          <div class="subject">تواصل أولي — MUHIDE للمقاولين</div>
+        </div>
+        <div class="template-card">
+          <span class="code">WA-ST-01</span> <span class="channel">WhatsApp / Standard</span>
+          <div class="subject">تواصل — حلول MUHIDE</div>
+        </div>
+        <div class="template-card">
+          <span class="code">WA-LT-01</span> <span class="channel">WhatsApp / Low Touch</span>
+          <div class="subject">تعريف — منصة MUHIDE</div>
+        </div>
+        <div class="template-card">
+          <span class="code">CALL-HT-01</span> <span class="channel">Call / High Touch</span>
+          <div class="subject">سكربت اتصال — أولوية عالية</div>
+        </div>
+      </div>
+      <div>
+        <div class="template-card">
+          <span class="code">CALL-ST-01</span> <span class="channel">Call / Standard</span>
+          <div class="subject">سكربت اتصال — قياسي</div>
+        </div>
+        <div class="template-card">
+          <span class="code">EM-HT-01</span> <span class="channel">Email / High Touch</span>
+          <div class="subject">حلول إدارة المشاريع للمقاولين</div>
+        </div>
+        <div class="template-card">
+          <span class="code">EM-ST-01</span> <span class="channel">Email / Standard</span>
+          <div class="subject">تعاون مع MUHIDE — حلول المقاولين</div>
+        </div>
+        <div class="template-card">
+          <span class="code">EM-LT-01</span> <span class="channel">Email / Low Touch</span>
+          <div class="subject">MUHIDE — حلول رقمية للمقاولين</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Notion Views Created -->
+  <div class="section">
+    <h2>Notion Execution Views (5 Created)</h2>
+    <table>
+      <tr><th>View</th><th>Type</th><th>Filter</th><th>Purpose</th></tr>
+      <tr><td><strong>📞 High Touch — اتصل اليوم</strong></td><td>Table</td><td>Priority Bucket = High Touch, Status = Not Started</td><td>Daily top-priority contacts to call/WhatsApp first</td></tr>
+      <tr><td><strong>💬 WhatsApp Ready</strong></td><td>Table</td><td>Channel = WhatsApp, Status = Not Started</td><td>All contacts with WhatsApp links ready to message</td></tr>
+      <tr><td><strong>✉️ Email — المنطقة الوسطى</strong></td><td>Table</td><td>Channel = Email, Status = Not Started, Region = Central</td><td>Central region email outreach queue (Week 1-2)</td></tr>
+      <tr><td><strong>⚠️ Invalid Phone — مراجعة</strong></td><td>Table</td><td>Phone Type = invalid</td><td>216 records needing manual phone number review</td></tr>
+      <tr><td><strong>📊 Outreach Pipeline</strong></td><td>Board</td><td>Grouped by Outreach Status</td><td>Kanban view tracking outreach progress across all statuses</td></tr>
+    </table>
+  </div>
+
+  <!-- Notion Properties Created -->
+  <div class="section">
+    <h2>Database Schema Additions (9 Properties)</h2>
+    <table>
+      <tr><th>Property</th><th>Type</th><th>Values / Description</th></tr>
+      <tr><td>Phone Normalized</td><td>rich_text</td><td>966XXXXXXXXX format, stripped of +/00/spaces</td></tr>
+      <tr><td>WhatsApp Link</td><td>url</td><td>https://wa.me/966XXXXXXXXX (mobile only)</td></tr>
+      <tr><td>Phone Type</td><td>select</td><td>mobile / landline / toll_free / invalid / missing</td></tr>
+      <tr><td>Region Rollout</td><td>select</td><td>Central / Eastern / Western / Southern / Northern / Other</td></tr>
+      <tr><td>Contact Priority Bucket</td><td>select</td><td>High Touch / Standard / Low Touch / Monitor</td></tr>
+      <tr><td>Outreach Channel</td><td>select</td><td>WhatsApp / Call / Email / None</td></tr>
+      <tr><td>Outreach Status</td><td>select</td><td>Not Started / Contacted / Follow-up Due / Responded / Meeting Set / Not Interested / Invalid Contact</td></tr>
+      <tr><td>Script Variant</td><td>rich_text</td><td>WA-HT-01, EM-ST-01, CALL-HT-01, etc.</td></tr>
+      <tr><td>Day Plan</td><td>rich_text</td><td>"5 touches / 2-day spacing" etc.</td></tr>
+    </table>
+  </div>
+
+  <!-- Execution Script -->
+  <div class="section">
+    <h2>Pipeline Script Reference</h2>
+    <table>
+      <tr><th>Script</th><th>Step</th><th>Command</th></tr>
+      <tr><td>07_outreach_engine.py</td><td>Add Fields</td><td><code>python3 07_outreach_engine.py --step add-fields</code></td></tr>
+      <tr><td>07_outreach_engine.py</td><td>Compute</td><td><code>python3 07_outreach_engine.py --step compute</code></td></tr>
+      <tr><td>07_outreach_engine.py</td><td>Push</td><td><code>python3 07_outreach_engine.py --step push</code> (resumable, 8-min chunks)</td></tr>
+      <tr><td>07_outreach_engine.py</td><td>Report</td><td><code>python3 07_outreach_engine.py --step report</code></td></tr>
+    </table>
+  </div>
+
+</div>
+
+<div class="footer">
+  MUHIDE | AI Sales OS — Contractor Outreach Engine v1.0 | April 2026<br>
+  57,147 records processed | 0 failures | 5 Notion views | 8 message templates
+</div>
+
+<script>
+// Phone Type Chart
+new Chart(document.getElementById('phoneChart'), {
+  type: 'doughnut',
+  data: {
+    labels: ['Mobile (WhatsApp)', 'Landline', 'Invalid', 'No Phone'],
+    datasets: [{
+      data: [1717, 1629, 216, 53505],
+      backgroundColor: ['#22c55e', '#3b82f6', '#ef4444', '#d1d5db'],
+      borderWidth: 2, borderColor: '#fff'
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: {
+      legend: { position: 'bottom', labels: { padding: 16, font: { size: 12 } } }
+    }
+  }
+});
+
+// Priority Bucket Chart
+new Chart(document.getElementById('priorityChart'), {
+  type: 'bar',
+  data: {
+    labels: ['High Touch', 'Standard', 'Low Touch', 'Monitor'],
+    datasets: [{
+      label: 'Contractors',
+      data: [120, 2027, 54999, 1],
+      backgroundColor: ['#ef4444', '#F57C1E', '#eab308', '#9ca3af'],
+      borderRadius: 6
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    scales: { y: { type: 'logarithmic', title: { display: true, text: 'Count (log scale)' } } },
+    plugins: { legend: { display: false } }
+  }
+});
+
+// Region Chart
+new Chart(document.getElementById('regionChart'), {
+  type: 'bar',
+  data: {
+    labels: ['Central (الوسطى)', 'Western (الغربية)', 'Eastern (الشرقية)', 'Southern (الجنوبية)', 'Northern (الشمالية)', 'Other'],
+    datasets: [{
+      label: 'Contractors',
+      data: [24785, 13488, 7864, 7405, 2115, 1490],
+      backgroundColor: ['#3b82f6', '#F57C1E', '#22c55e', '#8b5cf6', '#6b7280', '#d1d5db'],
+      borderRadius: 6
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    indexAxis: 'y',
+    plugins: { legend: { display: false } },
+    scales: { x: { title: { display: true, text: 'Contractor Count' } } }
+  }
+});
+</script>
+</body>
+</html>

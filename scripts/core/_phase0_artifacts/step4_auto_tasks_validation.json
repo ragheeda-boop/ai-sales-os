@@ -1,0 +1,102 @@
+{
+  "total_auto_created": 86,
+  "open_auto_tasks": 76,
+  "sales_task_types_open": 76,
+  "satisfies_all_4_gates": 76,
+  "by_task_type": {
+    "Follow-up": 71,
+    "Urgent Call": 4,
+    "Strategic Email": 1
+  },
+  "by_priority": {
+    "High": 66,
+    "Medium": 5,
+    "Critical": 5
+  },
+  "by_owner": {
+    "Ragheed": 65,
+    "Soha": 9,
+    "Ibrahim": 2
+  },
+  "missing_fields_breakdown": {
+    "missing_task_type": 0,
+    "missing_owner": 0,
+    "missing_priority": 0,
+    "missing_due_date": 0
+  },
+  "examples": [
+    {
+      "title": "FOLLOW-UP: Al Muhaidib Group — Omar Aldossary",
+      "task_type": "Follow-up",
+      "owner": "Ragheed",
+      "priority": "High",
+      "due": "2026-04-15"
+    },
+    {
+      "title": "FOLLOW-UP: COLAS — Assem Saber",
+      "task_type": "Follow-up",
+      "owner": "Soha",
+      "priority": "High",
+      "due": "2026-04-15"
+    },
+    {
+      "title": "FOLLOW-UP: Brand Energy & Infrastructure Services — Imran Khan",
+      "task_type": "Follow-up",
+      "owner": "Soha",
+      "priority": "High",
+      "due": "2026-04-15"
+    },
+    {
+      "title": "FOLLOW-UP: Albawani | البواني — Nawaf Alhazmi",
+      "task_type": "Follow-up",
+      "owner": "Ragheed",
+      "priority": "High",
+      "due": "2026-04-15"
+    },
+    {
+      "title": "FOLLOW-UP: Elegancia Group — Mohammed Natour",
+      "task_type": "Follow-up",
+      "owner": "Ragheed",
+      "priority": "High",
+      "due": "2026-04-15"
+    },
+    {
+      "title": "FOLLOW-UP: ALESAYI HOLDING |  العيسائي القابضة — Mohammed Ghazzawi",
+      "task_type": "Follow-up",
+      "owner": "Ragheed",
+      "priority": "High",
+      "due": "2026-04-15"
+    },
+    {
+      "title": "FOLLOW-UP: Eastern Health Cluster | تجمع الشرقية الصحي — Sharif Omar",
+      "task_type": "Follow-up",
+      "owner": "Ragheed",
+      "priority": "High",
+      "due": "2026-04-15"
+    },
+    {
+      "title": "FOLLOW-UP: Arkad Engineering & Construction Company — Adonairey Nemenzo",
+      "task_type": "Follow-up",
+      "owner": "Ragheed",
+      "priority": "High",
+      "due": "2026-04-15"
+    },
+    {
+      "title": "FOLLOW-UP: Saudi Pan Kingdom Company - SAPAC — Mohammed Mukram",
+      "task_type": "Follow-up",
+      "owner": "Ragheed",
+      "priority": "High",
+      "due": "2026-04-15"
+    },
+    {
+      "title": "FOLLOW-UP: PERI — Ahmed Hafez",
+      "task_type": "Follow-up",
+      "owner": "Ragheed",
+      "priority": "High",
+      "due": "2026-04-15"
+    }
+  ],
+  "timestamp": "2026-04-20T15:28:29.709877+00:00",
+  "gate_threshold": 20,
+  "pass": true
+}

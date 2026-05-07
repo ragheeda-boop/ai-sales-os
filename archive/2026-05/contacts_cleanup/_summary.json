@@ -1,0 +1,373 @@
+{
+  "generated_at": "2026-04-22T21:39:51.714735Z",
+  "stats": {
+    "total_input": 1122,
+    "unique_output": 936,
+    "merged_duplicates": 31,
+    "rejected_total": 155
+  },
+  "rejection_reasons": [
+    [
+      "empty",
+      141
+    ],
+    [
+      "non_ksa:9715",
+      1
+    ],
+    [
+      "non_ksa:1372",
+      1
+    ],
+    [
+      "not_mobile:+966112365478",
+      1
+    ],
+    [
+      "bad_ksa_length:96604447888",
+      1
+    ],
+    [
+      "bad_ksa_length:9660505220506",
+      1
+    ],
+    [
+      "non_ksa:1266",
+      1
+    ],
+    [
+      "not_mobile:+966011488881",
+      1
+    ],
+    [
+      "non_ksa:1146",
+      1
+    ],
+    [
+      "non_ksa:1144",
+      1
+    ],
+    [
+      "bad_ksa_length:9661115368001",
+      1
+    ],
+    [
+      "non_ksa:1145",
+      1
+    ],
+    [
+      "non_ksa:1389",
+      1
+    ],
+    [
+      "not_mobile:+966114000000",
+      1
+    ],
+    [
+      "non_ksa:1123",
+      1
+    ]
+  ],
+  "label_distribution": [
+    [
+      "Source:Existing",
+      936
+    ],
+    [
+      "Status:New",
+      936
+    ],
+    [
+      "Region:SA",
+      936
+    ],
+    [
+      "Action:WhatsApp",
+      936
+    ],
+    [
+      "Priority:Cold",
+      843
+    ],
+    [
+      "Industry:Real Estate",
+      715
+    ],
+    [
+      "Segment:SubIndustry:Developer",
+      714
+    ],
+    [
+      "Segment:Industry:Real Estate",
+      714
+    ],
+    [
+      "Campaign:First-100-Leads",
+      93
+    ],
+    [
+      "Priority:Hot",
+      93
+    ],
+    [
+      "Seniority:Decision Maker",
+      67
+    ],
+    [
+      "Role:CEO",
+      24
+    ],
+    [
+      "Role:GM",
+      23
+    ],
+    [
+      "Seniority:Influencer",
+      23
+    ],
+    [
+      "Industry:Construction",
+      22
+    ],
+    [
+      "Industry:Retail",
+      18
+    ],
+    [
+      "Role:Sales",
+      12
+    ],
+    [
+      "Industry:Consulting",
+      10
+    ],
+    [
+      "Role:CTO",
+      8
+    ],
+    [
+      "Industry:Finance",
+      8
+    ],
+    [
+      "Campaign:MUHIDE-Sellers",
+      6
+    ],
+    [
+      "Segment:Persona:Seller",
+      6
+    ],
+    [
+      "Role:Director",
+      5
+    ],
+    [
+      "Role:Engineering",
+      4
+    ],
+    [
+      "Role:COO",
+      4
+    ],
+    [
+      "Role:CFO",
+      4
+    ],
+    [
+      "Role:Operations",
+      3
+    ],
+    [
+      "Industry:Technology",
+      3
+    ],
+    [
+      "Role:Marketing",
+      3
+    ],
+    [
+      "Industry:Manufacturing",
+      3
+    ],
+    [
+      "Campaign:Jibex",
+      3
+    ],
+    [
+      "Industry:Medical",
+      2
+    ],
+    [
+      "Owner:Raj",
+      2
+    ],
+    [
+      "Role:HR",
+      1
+    ],
+    [
+      "Industry:Education",
+      1
+    ]
+  ],
+  "field_fill_rates": {
+    "first_name": 928,
+    "last_name": 129,
+    "organization": 840,
+    "title": 811,
+    "email": 104,
+    "notes": 0
+  },
+  "merge_log_sample": [
+    {
+      "kept_phone": "+966544555684",
+      "merged_from_name": "0401-115 صكوك التطوير العقاري",
+      "kept_name": "صكوك التطوير العقاري"
+    },
+    {
+      "kept_phone": "+966544555684",
+      "merged_from_name": "0401-174  صكوك التطوير العقاري",
+      "kept_name": "صكوك التطوير العقاري"
+    },
+    {
+      "kept_phone": "+966544555684",
+      "merged_from_name": "0401-197   صكوك التطوير العقاري",
+      "kept_name": "صكوك التطوير العقاري"
+    },
+    {
+      "kept_phone": "+966544555684",
+      "merged_from_name": "0401-201 صكوك التطوير العقاري",
+      "kept_name": "صكوك التطوير العقاري"
+    },
+    {
+      "kept_phone": "+966544555684",
+      "merged_from_name": "0401-203  صكوك التطوير العقاري",
+      "kept_name": "صكوك التطوير العقاري"
+    },
+    {
+      "kept_phone": "+966544555684",
+      "merged_from_name": "0401-208   صكوك التطوير العقاري",
+      "kept_name": "صكوك التطوير العقاري"
+    },
+    {
+      "kept_phone": "+966544555684",
+      "merged_from_name": "0401-214 صكوك التطوير العقاري",
+      "kept_name": "صكوك التطوير العقاري"
+    },
+    {
+      "kept_phone": "+966544555684",
+      "merged_from_name": "0401-751 صكوك التطوير العقاري",
+      "kept_name": "صكوك التطوير العقاري"
+    },
+    {
+      "kept_phone": "+966547076141",
+      "merged_from_name": "Ashraf Kamel",
+      "kept_name": "Ahood Alfahd"
+    },
+    {
+      "kept_phone": "+966560062200",
+      "merged_from_name": "بسمة بشناق",
+      "kept_name": "Basma Adel Bushank"
+    },
+    {
+      "kept_phone": "+966503404021",
+      "merged_from_name": "خالد بن عبدالله بن عيسى المرشد مدير عقار مشترك",
+      "kept_name": "خالد بن عبدالله بن عيسى المرشد الوساطة العقارية"
+    },
+    {
+      "kept_phone": "+966549433322",
+      "merged_from_name": "شركة أريب روابي أبحر العقارية شخص  واحد",
+      "kept_name": "شركة أريب روابي أبحر العقارية شخص واحد"
+    },
+    {
+      "kept_phone": "+966532051111",
+      "merged_from_name": "شركة أماكن الغرب للتطوير العقاري شخص  واحد",
+      "kept_name": "شركة أسطورة القلعة للتطوير العقاري شر كة شخص واحد"
+    },
+    {
+      "kept_phone": "+966568727424",
+      "merged_from_name": "شركة تطوير الممتلكات العقارية شركة شخ ص  واحد",
+      "kept_name": "شركة تطوير الممتلكات العقارية شركة شخ ص واحد"
+    },
+    {
+      "kept_phone": "+966559228448",
+      "merged_from_name": "شركة دار المحترفين العقارية",
+      "kept_name": "شركة دار المحترفين العقارية"
+    },
+    {
+      "kept_phone": "+966554477612",
+      "merged_from_name": "شركة دوم التطوير العقارية شخص  واحد",
+      "kept_name": "شركة دوم التطوير العقارية شخص واحد"
+    },
+    {
+      "kept_phone": "+966599219000",
+      "merged_from_name": "شركة ديار الرائدة للتطوير والاستثمار العقاري",
+      "kept_name": "شركة ديار الرائدة للتطوير والاستثمار العقاري"
+    },
+    {
+      "kept_phone": "+966547544444",
+      "merged_from_name": "شركة رادة للتطوير والاستثمار العقاري",
+      "kept_name": "شركة رادة للتطوير والاستثمار العقاري"
+    },
+    {
+      "kept_phone": "+966550222222",
+      "merged_from_name": "شركة روابي الوسام العقارية",
+      "kept_name": "شركة روابي التلال للتطوير العقاري شركة شخص واحد"
+    },
+    {
+      "kept_phone": "+966550222222",
+      "merged_from_name": "شركة روابي الوصيل للتطوير العقاري",
+      "kept_name": "شركة روابي التلال للتطوير العقاري شركة شخص واحد"
+    },
+    {
+      "kept_phone": "+966550222222",
+      "merged_from_name": "شركة روابي تاون للتطوير العقاري",
+      "kept_name": "شركة روابي التلال للتطوير العقاري شركة شخص واحد"
+    },
+    {
+      "kept_phone": "+966505602423",
+      "merged_from_name": "شركة زهد العقارية",
+      "kept_name": "شركة الغد المتحدة العقارية"
+    },
+    {
+      "kept_phone": "+966562555577",
+      "merged_from_name": "شركة سكن وبناء العقارية شركة شخص  واحد",
+      "kept_name": "شركة درر الليالي للتطوير العقاري شركة مساهمة مقفلة"
+    },
+    {
+      "kept_phone": "+966554477612",
+      "merged_from_name": "شركة طوابق العقارية للعقارات شركة شخص واحد",
+      "kept_name": "شركة طوابق العقارية للعقارات شركة شخص واحد"
+    },
+    {
+      "kept_phone": "+966555543888",
+      "merged_from_name": "شركة مفازا الاعمار للتطوير العقاري",
+      "kept_name": "شركة الثنية للتطوير العقاري شركة شخص واحد"
+    },
+    {
+      "kept_phone": "+966553108567",
+      "merged_from_name": "شركةاجود اساس للتطوير والا ستثمارالعقاري",
+      "kept_name": "شركةاجود اساس للتطوير والا ستثمارالعقاري"
+    },
+    {
+      "kept_phone": "+966542217238",
+      "merged_from_name": "مؤسسة أنس فؤاد بن عبدالله الحمد للعقارات",
+      "kept_name": "مؤسسة أنس فؤاد بن عبدالله الحمد للتطوير والا ستثمار العقاري"
+    },
+    {
+      "kept_phone": "+966503404021",
+      "merged_from_name": "مؤسسة خالد بن عبدالله بن عيسى المرشد للعقارات",
+      "kept_name": "خالد بن عبدالله بن عيسى المرشد الوساطة العقارية"
+    },
+    {
+      "kept_phone": "+966593423333",
+      "merged_from_name": "مؤسسة سواعد التشييد للتطوير العقاري",
+      "kept_name": "شركة مهارة للاستثمارات العقارية المحد ودة"
+    },
+    {
+      "kept_phone": "+966563259967",
+      "merged_from_name": "مؤسسة هدى جميل عائد الجبوري للعقارات",
+      "kept_name": "مؤسسة هدى جميل عائد الجبوري للخدمات العقارية"
+    }
+  ]
+}

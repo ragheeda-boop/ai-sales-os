@@ -1,0 +1,30 @@
+{
+  "step": "V12 D1-E Part 1 — Notion write-shape",
+  "timestamp": "2026-04-20T16:29:05.327158+00:00",
+  "target_page": "33f69edd-f301-8109-9c72-e1ba1d87ce65",
+  "target_name": "Roshan S",
+  "before": {
+    "last_opened": null,
+    "click_signal": false,
+    "last_clicked": null
+  },
+  "after": {
+    "last_opened": {
+      "start": "2026-04-20T16:29:00.000+00:00",
+      "end": null,
+      "time_zone": null
+    },
+    "click_signal": true,
+    "last_clicked": {
+      "start": "2026-04-20T16:24:00.000+00:00",
+      "end": null,
+      "time_zone": null
+    }
+  },
+  "gates": {
+    "last_opened_written": true,
+    "click_signal_true": true,
+    "last_clicked_written": true
+  },
+  "pass": true
+}

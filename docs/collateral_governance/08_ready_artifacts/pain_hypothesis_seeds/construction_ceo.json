@@ -1,0 +1,62 @@
+{
+  "_comment": "Seed Pain Hypothesis for Construction Company × CEO/Owner. Anchors CEO-persona outbound to construction prospects.",
+  "schema_version": "1.0",
+  "generated_at": "2026-04-23T00:00:00+00:00",
+  "company_notion_id": "seed-construction-ceo-ksa-001",
+  "account_pain": {
+    "summary": "Construction CEO/Owner runs a mid-market KSA contractor business exposed to milestone-dispute risk, chasing developer signatures on deliveries, and losing working capital to aging receivables that cost 3-8% annually in drag.",
+    "primary_angle": "control",
+    "confidence": 0.72
+  },
+  "why_now": "Vision 2030 project pipeline is accelerating contractor demand but not contractor credit terms; developer-level Tarmeem-style adoption is emerging as the new norm (per collateral). Early adopters of governance get priority consideration.",
+  "opening_hook": "77,000 commercial court cases in KSA in 2025 with SAR 7B at stake. Construction sits at the heart of the most disputed transactions. MUHIDE is how you institutionalise payment evidence from day one.",
+  "pain_pillars": [
+    {
+      "name": "Milestone sign-off delay",
+      "evidence": "Collateral (Tarmeem Contractor flyer) leads with 'STOP CHASING SIGNATURES' — primary persona pain.",
+      "angle": "control"
+    },
+    {
+      "name": "Aging receivables → WC drag",
+      "evidence": "Collateral (Ta'ajeer Invoice flyer) offers up to 90% invoice financing — implies observed cash-cycle pain.",
+      "angle": "cash"
+    },
+    {
+      "name": "Credibility gap for next project",
+      "evidence": "Collateral (Tarmeem Contractor flyer): 'Build a verified, authenticated project history recognized by developers. Be the contractor they call first.'",
+      "angle": "scale"
+    }
+  ],
+  "personas": {
+    "ceo": {
+      "pain": "Every project you deliver leaves behind a paper trail that's good enough for the next one — but not good enough to finance, insure, or win a bigger one on stronger terms.",
+      "language": {
+        "en": "Every project you deliver leaves behind a paper trail that's good enough for the next one — but not good enough to finance, insure, or win a bigger one on stronger terms.",
+        "ar": "كل مشروع تسلّمه يترك خلفه سجلاً ورقياً يكفي للمشروع التالي — لكنه لا يكفي للتمويل أو التأمين أو الفوز بمشروع أكبر بشروط أقوى."
+      }
+    },
+    "cfo": {
+      "pain": "Milestones are accepted verbally, invoices issue late, and receivables sit for 90+ days — that's SAR 5-15M of working capital you don't have access to on a typical portfolio.",
+      "language": {
+        "en": "Milestones are accepted verbally, invoices issue late, and receivables sit for 90+ days — that's SAR 5-15M of working capital you don't have access to on a typical portfolio.",
+        "ar": "المراحل تُعتمد شفوياً، والفواتير تُصدَر متأخرة، والمستحقات تتقادم أكثر من 90 يوماً — وهذا يعني 5-15 مليون ريال من رأس المال العامل لا تستطيع الوصول إليه في المحفظة النموذجية."
+      }
+    },
+    "legal": {
+      "pain": "If a dispute hits mid-project, your evidence today is emails and photos scattered across 5 team phones. A unified digital agreement with timestamped proof shortens the dispute cycle from 12 months to 3.",
+      "language": {
+        "en": "If a dispute hits mid-project, your evidence today is emails and photos scattered across 5 team phones. A unified digital agreement with timestamped proof shortens the dispute cycle from 12 months to 3.",
+        "ar": "إذا وقع نزاع في منتصف المشروع، فإثباتك اليوم عبارة عن رسائل بريد وصور متناثرة على 5 هواتف من فريق العمل. اتفاقية رقمية موحدة مع إثبات موثّق بالوقت تختصر دورة النزاع من 12 شهراً إلى 3."
+      }
+    }
+  },
+  "primary_persona": "ceo",
+  "anti_icp_risk": {
+    "flag": false,
+    "reason": null
+  },
+  "disqualify": false,
+  "disqualify_reason": null,
+  "tags": ["construction", "ksa", "mid_market", "contractor", "collateral_seed", "doctrine_v2"],
+  "source": "collateral_v1.0:2026-04-23 — anchored on pitch deck pain #5 enforceability + Tarmeem Contractor flyer + Ta'ajeer invoice flyer."
+}

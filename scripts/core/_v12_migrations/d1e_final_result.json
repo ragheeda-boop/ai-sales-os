@@ -1,0 +1,49 @@
+{
+  "step": "V12 D1-E — analytics_tracker v2.0 end-to-end validation",
+  "timestamp": "2026-04-20T16:29:51.016732+00:00",
+  "summary": "PART 1 PASS / PART 2 DEFERRED (Apollo rate-limit)",
+  "code_validation": {
+    "py_compile": "OK",
+    "helper_unit_tests": "5/5 PASS",
+    "helpers_added": [
+      "_APOLLO_LAST_OPENED_KEYS (5 candidates)",
+      "_APOLLO_LAST_CLICKED_KEYS (4 candidates)",
+      "_APOLLO_CLICK_COUNT_KEYS (3 candidates)",
+      "_APOLLO_CLICK_FLAG_KEYS (3 candidates)",
+      "_normalize_iso8601(raw) -> Optional[str]",
+      "_extract_apollo_timestamp(ac, keys) -> Optional[str]",
+      "_extract_apollo_click_signal(ac) -> bool"
+    ]
+  },
+  "part_1_notion_write_shape": {
+    "gate": "Notion schema accepts V12 v2.0 date + checkbox payloads",
+    "target_page": "33f69edd-f301-8109-9c72-e1ba1d87ce65",
+    "target_name": "Roshan S",
+    "fields_written": [
+      "Last Opened At",
+      "Click Signal",
+      "Last Clicked At"
+    ],
+    "all_persisted": true,
+    "rolled_back": true,
+    "result": "PASS"
+  },
+  "part_2_live_apollo_read": {
+    "gate": "Apollo contacts/search returns at least one engagement key out of the candidate list for ≥1 of 381 eligible contacts",
+    "blocked_by": "Apollo API rate-limit — Retry-After header = 1856s (~31 min). Validation cannot complete in this execution window.",
+    "result": "DEFERRED — will be proven by the next scheduled daily_sync.yml run, or by a targeted single-contact probe after rate-limit clears.",
+    "resume_command": "python enrichment/analytics_tracker.py --dry-run --days 7 2>&1 | tee analytics_tracker_dryrun.log  # inspect for v12_last_opened_written counter"
+  },
+  "d1_gate_interpretation": {
+    "spec_source": "08_V12_MASTER_PLAN.md §3.1 (Day 1 acceptance)",
+    "spec_text": "≥1 contact with Last Opened At populated post-run",
+    "code_side": "PASS (helpers proven on synthetic + unit tests)",
+    "schema_side": "PASS (D1-C applied all 10 fields; Part 1 confirmed write-shape)",
+    "live_data_side": "PENDING Apollo rate-limit clear"
+  },
+  "next_steps": [
+    "V12 D2-A: Build scripts/scoring/open_intent_scorer.py v1.0",
+    "V12 D2-B: Add /webhook/open endpoint to scripts/webhooks/webhook_server.py",
+    "Revisit D1-E Part 2 after Apollo quota recovers (~31 min from 19:23 UTC)"
+  ]
+}

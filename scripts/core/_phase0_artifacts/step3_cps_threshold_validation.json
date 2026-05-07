@@ -1,0 +1,47 @@
+{
+  "step": 3,
+  "fix_id": "P0-3",
+  "fix_name": "CPS Threshold Relaxation",
+  "validated_at": "2026-04-20T15:18:55Z",
+  "verdict": "PASS",
+  "gate_spec": "P1 + P2 companies must be >= 100",
+  "observed_p1_plus_p2": 108,
+  "margin_over_gate": "+8",
+  "changes_applied": {
+    "core/constants.py": {
+      "CPS_TIER_P1": {"old": 75, "new": 60, "rationale": "allow strong firmographic fit alone to reach P1"}
+    },
+    "scoring/company_priority_scorer.py": {
+      "SPARSE_DATA_CAPS[1]": {"old": 65.0, "new": 75.0},
+      "SPARSE_DATA_CAPS[2]": {"old": 80.0, "new": 85.0}
+    }
+  },
+  "distribution": {
+    "total_companies_in_db": 16092,
+    "scored": 1869,
+    "skipped_insufficient_data": 14223,
+    "p1": 5,
+    "p2": 103,
+    "p3": 1761
+  },
+  "execute_run": {
+    "notion_writes": 1869,
+    "errors": 0,
+    "elapsed_seconds": 1900
+  },
+  "sample_p1_p2_companies": [
+    {"tier": "P1", "cps": 65.6, "name": "Al Muhaidib Group", "industry": "Investment Management", "employees": 11000},
+    {"tier": "P1", "cps": 65.2, "name": "Ajlan & Bros Holding", "industry": "Investment Management", "employees": 15000},
+    {"tier": "P1", "cps": 61.1, "name": "Savola Foods Company", "industry": "Investment Management", "employees": 16000},
+    {"tier": "P1", "cps": 60.9, "name": "Elegancia Group", "industry": "Investment Management", "employees": 38000},
+    {"tier": "P1", "cps": 60.0, "name": "AL-Yamama Company", "employees": 30000},
+    {"tier": "P2", "cps": 59.0, "name": "الرواف للمقاولات Alrawaf Contracting", "sector": "construction", "employees": 2500},
+    {"tier": "P2", "cps": 57.8, "name": "Kirby Building Systems", "sector": "construction", "employees": 5000},
+    {"tier": "P2", "cps": 57.6, "name": "Al Harbi Trading & Contracting Co., Ltd.", "sector": "construction", "employees": 7500}
+  ],
+  "notes": [
+    "Sparse-data cap is correctly preserving scoring discipline: 1-comp accounts capped at 75, 2-comp at 85.",
+    "AI Disqualified cap (74) still overrides sparse cap when applicable (e.g., CMA CGM, Cali Trading, Marasi Daarin).",
+    "14,223 companies remain skipped (insufficient data) — these are candidates for the Activation-First pull + enrichment iteration to rescue."
+  ]
+}

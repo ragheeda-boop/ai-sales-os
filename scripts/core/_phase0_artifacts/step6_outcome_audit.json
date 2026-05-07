@@ -1,0 +1,27 @@
+{
+  "total_completed": 10,
+  "with_call_outcome": 10,
+  "with_sales_outcome": 10,
+  "with_outcome_notes": 1,
+  "auto_created_completed": 10,
+  "auto_created_with_outcome": 10,
+  "manual_completed": 0,
+  "manual_with_outcome": 0,
+  "missing_outcome_examples": [],
+  "call_outcome_distribution": {
+    "No Response": 2,
+    "Not Interested": 5,
+    "Interested": 2,
+    "Wrong Contact": 1
+  },
+  "sales_outcome_distribution": {
+    "In Progress": 4,
+    "Lost": 6
+  },
+  "outcome_coverage_pct": 100.0,
+  "auto_outcome_coverage_pct": 100.0,
+  "manual_outcome_coverage_pct": null,
+  "gate_threshold_pct": 90,
+  "pass": true,
+  "timestamp": "2026-04-20T15:34:00.308221+00:00"
+}

@@ -1,0 +1,99 @@
+{
+  "step": "V12 D1-B/C — Open Intent schema migration",
+  "mode": "EXECUTE",
+  "timestamp": "2026-04-20T16:06:58.855286+00:00",
+  "contacts_plan": {
+    "db": "Contacts",
+    "to_add": {
+      "Open Intent Tier": {
+        "select": {
+          "options": [
+            {
+              "name": "L0",
+              "color": "gray"
+            },
+            {
+              "name": "L1",
+              "color": "yellow"
+            },
+            {
+              "name": "L2",
+              "color": "orange"
+            },
+            {
+              "name": "L3",
+              "color": "red"
+            },
+            {
+              "name": "L4",
+              "color": "pink"
+            }
+          ]
+        }
+      },
+      "Open Intent Score": {
+        "number": {
+          "format": "number"
+        }
+      },
+      "Last Opened At": {
+        "date": {}
+      },
+      "Click Signal": {
+        "checkbox": {}
+      },
+      "Last Clicked At": {
+        "date": {}
+      },
+      "Click Target": {
+        "rich_text": {}
+      },
+      "Silent Interest": {
+        "checkbox": {}
+      },
+      "Multi-Open Triggered": {
+        "checkbox": {}
+      },
+      "Recommended Next Channel": {
+        "select": {
+          "options": [
+            {
+              "name": "Call",
+              "color": "red"
+            },
+            {
+              "name": "WhatsApp",
+              "color": "green"
+            },
+            {
+              "name": "Email",
+              "color": "blue"
+            },
+            {
+              "name": "LinkedIn",
+              "color": "purple"
+            }
+          ]
+        }
+      }
+    },
+    "skipped_exists": [],
+    "type_conflicts": []
+  },
+  "companies_plan": {
+    "db": "Companies",
+    "to_add": {
+      "Account Open Heat": {
+        "number": {
+          "format": "number"
+        }
+      }
+    },
+    "skipped_exists": [],
+    "type_conflicts": []
+  },
+  "applied": {
+    "contacts": 9,
+    "companies": 1
+  }
+}
