@@ -129,6 +129,8 @@ from task_fetcher import (
     get_recent_open_intent_tasks_by_contact,
     mark_overdue_tasks,
 )
+from task_company_task import build_company_context, create_company_task
+from task_open_intent_task import create_open_intent_task
 
 # ─── Config ──────────────────────────────────────────────────────────────────
 
@@ -522,46 +524,14 @@ def fetch_company_primary_owner(company_page_id: str) -> Optional[str]:
 
 # ─── Build Task Context ──────────────────────────────────────────────────────
 
-def build_company_context(best_contact: Dict, all_contacts: List[Dict], rule: Dict) -> str:
-    """Build context showing company-level information."""
-    parts = [
-        f"Best Contact: {best_contact['name']} (Score: {best_contact['score']:.0f})",
-        f"Tier: {best_contact['tier'] or rule['tier']}",
-        f"Total Contacts at Company: {len(all_contacts)}",
-    ]
-    if best_contact["seniority"]:
-        parts.append(f"Seniority: {best_contact['seniority']}")
-    parts.append(f"Action: {rule['action']} via {rule['channel']}")
-
-    # List other contacts at same company
-    if len(all_contacts) > 1:
-        others = [f"{c['name']} ({c['score']:.0f})" for c in all_contacts[1:4]]
-        parts.append(f"Other contacts: {', '.join(others)}")
-        if len(all_contacts) > 4:
-            parts.append(f"  (+{len(all_contacts) - 4} more)")
-
-    return " | ".join(parts)
-
+# build_company_context, create_company_task imported from task_company_task
 
 # ─── Create Task (Company-Centric) ──────────────────────────────────────────
 
-def create_company_task(
-    company_id: str,
-    best_contact: Dict,
-    all_contacts: List[Dict],
-    rule: Dict,
-    company_owner: Optional[str],
-    ai_data: Optional[Dict] = None,
-    cps_data: Optional[Dict] = None,
-) -> Optional[str]:
-    """Create a single task for a company, linked to the best contact.
 
-    v3.0: CPS-driven. Task type from Priority Tier + AI Action Type.
-    Includes CPS, AI Call Hook, and Priority Reason in description.
-    """
-    if not NOTION_DATABASE_ID_TASKS:
-        logger.error("NOTION_DATABASE_ID_TASKS not set!")
-        return None
+# create_company_task imported from task_company_task
+
+# fetch_opened_no_reply_contacts, fetch_open_intent_contacts imported from task_fetcher
 
     due_date = (datetime.now(timezone.utc) + timedelta(hours=rule["sla_hours"])).strftime("%Y-%m-%d")
     company_name = best_contact["company_name"] or "Unknown"
@@ -711,167 +681,12 @@ def create_company_task(
 
 # fetch_opened_no_reply_contacts, fetch_open_intent_contacts imported from task_fetcher
 
-
-# ─── V12 Open Intent Engine (v4.0) ──────────────────────────────────────────
-
-def fetch_open_intent_contacts() -> List[Dict]:
-    """
-    V12 Signal Hierarchy — fetch contacts whose engagement has fired Open Intent.
-
-    Qualifies when ANY of:
-      - Open Intent Tier ∈ {L2, L3, L4}
-      - Multi-Open Triggered = True
-
-    Must also be Action Ready (so scoring has already vetted them) and not replied
-    yet (replies are handled by Reply Intelligence, not by Open Intent).
-    """
-    results = []
-    cursor = None
-
-    while True:
-        body = {
-            "page_size": 100,
-            "filter": {
-                "and": [
-                    {"property": FIELD_ACTION_READY, "checkbox": {"equals": True}},
-                    {"property": FIELD_REPLIED, "checkbox": {"equals": False}},
-                    {
-                        "or": [
-                            {"property": FIELD_OPEN_INTENT_TIER, "select":
-                                {"equals": OPEN_INTENT_TIER_L4}},
-                            {"property": FIELD_OPEN_INTENT_TIER, "select":
-                                {"equals": OPEN_INTENT_TIER_L3}},
-                            {"property": FIELD_OPEN_INTENT_TIER, "select":
-                                {"equals": OPEN_INTENT_TIER_L2}},
-                            {"property": FIELD_MULTI_OPEN_TRIGGERED, "checkbox":
-                                {"equals": True}},
-                        ]
-                    },
-                ]
-            },
-            "sorts": [{"property": FIELD_OPEN_INTENT_SCORE, "direction": "descending"}],
-        }
-        if cursor:
-            body["start_cursor"] = cursor
-
-        rate_limiter.wait()
-        try:
-            resp = notion_request(
-                "POST",
-                f"{NOTION_BASE_URL}/databases/{NOTION_DATABASE_ID_CONTACTS}/query",
-                json=body,
-            )
-            data = resp.json()
-        except Exception as e:
-            logger.error(f"Error fetching Open Intent contacts: {e}")
-            break
-
-        results.extend(data.get("results", []))
-        if not data.get("has_more"):
-            break
-        cursor = data.get("next_cursor")
-
-    logger.info(f"Found {len(results)} contacts with active Open Intent (V12 Step 7)")
-    return results
-
-
 # get_recent_open_intent_tasks_by_contact imported from task_fetcher
 
 
-def create_open_intent_task(
-    contact_info: Dict,
-    rule: Dict,
-    company_owner: Optional[str],
-) -> Optional[str]:
-    """
-    Create a per-contact Open-Intent task.
+# create_open_intent_task imported from task_open_intent_task
 
-    Distinct from create_company_task: Open-Intent is CONTACT-level (one contact's
-    engagement is the trigger), not COMPANY-level. Dedup is per-contact per task-type
-    over a 72h window.
-    """
-    if not NOTION_DATABASE_ID_TASKS:
-        logger.error("NOTION_DATABASE_ID_TASKS not set!")
-        return None
-
-    due_date = (datetime.now(timezone.utc) + timedelta(hours=rule["sla_hours"])).strftime("%Y-%m-%d")
-    company_name = contact_info.get("company_name") or "Unknown"
-    title = rule["title_template"].format(
-        name=contact_info["name"], company=company_name
-    )
-
-    # Build Open-Intent context block
-    tier = contact_info.get("open_intent_tier", "") or "—"
-    score = contact_info.get("open_intent_score", 0) or 0
-    opens = contact_info.get("email_open_count", 0) or 0
-    multi = contact_info.get("multi_open_triggered", False)
-    silent = contact_info.get("silent_interest", False)
-    recommended = contact_info.get("recommended_next_channel", "") or rule["channel"]
-    last_opened = contact_info.get("last_opened_at", "") or "—"
-
-    context_lines = [
-        f"V12 Open Intent Signal — Contact: {contact_info['name']} @ {company_name}",
-        f"Tier: {tier} | Score: {score:.0f} | Opens: {opens} | "
-        f"Multi-Open: {'Yes' if multi else 'No'} | Silent Interest: {'Yes' if silent else 'No'}",
-        f"Recommended Channel: {recommended} | SLA: {rule['sla_hours']}h | "
-        f"Last Opened: {last_opened}",
-        "",
-        f"Lead Score: {contact_info.get('score', 0):.0f} | "
-        f"Tier: {contact_info.get('tier') or '—'} | "
-        f"Seniority: {contact_info.get('seniority') or '—'}",
-    ]
-    context = "\n".join(context_lines)[:2000]
-
-    description_body = (
-        f"V12 Signal Hierarchy — Open Intent fired for {contact_info['name']}. "
-        f"Engagement window shows the contact is actively reading emails. "
-        f"Reach out via {rule['channel']} within {rule['sla_hours']}h. "
-        f"Tier={tier}, Score={score:.0f}, Opens={opens}, Multi-Open={multi}."
-    )[:1990]
-
-    task_owner = company_owner or contact_info.get("contact_owner") or None
-    owner_source = "Company Primary" if company_owner else "Contact Owner"
-
-    props = {
-        FIELD_TASK_TITLE: {"title": [{"text": {"content": title[:300]}}]},
-        FIELD_TASK_PRIORITY: {"select": {"name": rule["priority"]}},
-        FIELD_TASK_STATUS: {"status": {"name": "Not Started"}},
-        FIELD_TASK_DUE_DATE: {"date": {"start": due_date}},
-        FIELD_TASK_TYPE: {"select": {"name": rule["task_type"]}},
-        FIELD_TASK_CONTEXT: {"rich_text": [{"text": {"content": context}}]},
-        FIELD_TASK_DESCRIPTION: {"rich_text": [{"text": {"content": description_body}}]},
-        FIELD_TASK_EXPECTED_OUTCOME: {"rich_text": [{"text": {"content": rule["expected_outcome"]}}]},
-        FIELD_TASK_AUTO_CREATED: {"checkbox": True},
-        FIELD_TASK_AUTOMATION_TYPE: {"select": {"name": "Open Intent"}},
-        FIELD_TASK_TRIGGER_RULE: {"rich_text": [{"text": {"content":
-            f"V12 Open Intent v4.0: {rule.get('tier', 'N/A')} — "
-            f"{rule['task_type']} — channel={rule['channel']}"
-        }}]},
-        FIELD_TASK_CONTACT: {"relation": [{"id": contact_info["page_id"]}]},
-    }
-
-    # Link to company when available
-    company_ids = contact_info.get("company_ids") or []
-    if company_ids:
-        props[FIELD_TASK_COMPANY] = {"relation": [{"id": company_ids[0]}]}
-
-    if task_owner:
-        props[FIELD_TASK_OWNER] = {"select": {"name": task_owner}}
-    if owner_source:
-        props[FIELD_OWNER_SOURCE] = {"select": {"name": owner_source}}
-
-    rate_limiter.wait()
-    try:
-        resp = notion_request(
-            "POST",
-            f"{NOTION_BASE_URL}/pages",
-            json={"parent": {"database_id": NOTION_DATABASE_ID_TASKS}, "properties": props},
-        )
-        result = resp.json()
-        return result.get("id")
-    except Exception as e:
-        logger.error(f"Error creating Open-Intent task for {contact_info['name']}: {e}")
-        return None
+# mark_overdue_tasks imported from task_fetcher
 
 
 # mark_overdue_tasks imported from task_fetcher

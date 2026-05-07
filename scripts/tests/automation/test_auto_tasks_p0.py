@@ -49,6 +49,8 @@ from automation.auto_tasks import (
     create_company_task,
     create_open_intent_task,
 )
+import task_company_task
+import task_open_intent_task
 
 
 # ─── Helpers ─────────────────────────────────────────────────────────────
@@ -72,9 +74,16 @@ def mock_notion_response(page_id="task-new-id"):
 
 def setup_task_mocks(monkeypatch):
     """Common mock setup for task creation tests."""
-    monkeypatch.setattr(auto_tasks, "NOTION_DATABASE_ID_TASKS", "tasks-db")
-    monkeypatch.setattr(auto_tasks, "rate_limiter", DummyRateLimiter())
-    monkeypatch.setattr(auto_tasks, "datetime", FixedDateTime)
+    # Patch task_company_task globals for create_company_task tests
+    g1 = create_company_task.__globals__
+    monkeypatch.setitem(g1, "NOTION_DATABASE_ID_TASKS", "tasks-db")
+    monkeypatch.setitem(g1, "rate_limiter", DummyRateLimiter())
+    monkeypatch.setitem(g1, "datetime", FixedDateTime)
+    # Patch task_open_intent_task globals for create_open_intent_task tests
+    g2 = create_open_intent_task.__globals__
+    monkeypatch.setitem(g2, "NOTION_DATABASE_ID_TASKS", "tasks-db")
+    monkeypatch.setitem(g2, "rate_limiter", DummyRateLimiter())
+    monkeypatch.setitem(g2, "datetime", FixedDateTime)
 
 
 def capture_task_payload(monkeypatch, captured):
@@ -84,7 +93,10 @@ def capture_task_payload(monkeypatch, captured):
         captured["url"] = url
         captured["payload"] = json
         return mock_notion_response("task-created-id")
-    monkeypatch.setattr(auto_tasks, "notion_request", fake_notion_request)
+    g1 = create_company_task.__globals__
+    monkeypatch.setitem(g1, "notion_request", fake_notion_request)
+    g2 = create_open_intent_task.__globals__
+    monkeypatch.setitem(g2, "notion_request", fake_notion_request)
 
 
 # ─── Test: _is_orchestration_blocked ────────────────────────────────────
