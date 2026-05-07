@@ -41,7 +41,7 @@ from core.constants import (
 )
 import pytest
 from automation import auto_tasks
-from automation import task_fetcher as tf
+import task_fetcher as tf  # short path matches auto_tasks.py
 
 
 # ─── Helpers ─────────────────────────────────────────────────────────────

@@ -122,7 +122,7 @@ from task_types import (
 from task_dedup import get_companies_with_open_tasks
 from task_orch_guard import _is_orchestration_blocked
 from task_rules import get_rule, select_contact_channel, get_cps_rule, get_open_intent_rule
-from automation.task_fetcher import (  # noqa: E402 – package path to match test imports
+from task_fetcher import (
     fetch_actionable_contacts,
     fetch_opened_no_reply_contacts,
     fetch_open_intent_contacts,
