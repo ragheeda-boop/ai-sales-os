@@ -122,6 +122,13 @@ from task_types import (
 from task_dedup import get_companies_with_open_tasks
 from task_orch_guard import _is_orchestration_blocked
 from task_rules import get_rule, select_contact_channel, get_cps_rule, get_open_intent_rule
+from automation.task_fetcher import (  # noqa: E402 – package path to match test imports
+    fetch_actionable_contacts,
+    fetch_opened_no_reply_contacts,
+    fetch_open_intent_contacts,
+    get_recent_open_intent_tasks_by_contact,
+    mark_overdue_tasks,
+)
 
 # ─── Config ──────────────────────────────────────────────────────────────────
 
@@ -178,47 +185,7 @@ logger = logging.getLogger(__name__)
 # select_contact_channel, get_cps_rule imported from task_rules
 
 
-# ─── Fetch Action Ready Contacts ─────────────────────────────────────────────
-
-def fetch_actionable_contacts() -> List[Dict]:
-    """Fetch ALL contacts where Action Ready = True, sorted by Lead Score descending."""
-    results = []
-    cursor = None
-
-    while True:
-        body = {
-            "page_size": 100,
-            "filter": {
-                "and": [
-                    {"property": FIELD_ACTION_READY, "checkbox": {"equals": True}},
-                    {"property": FIELD_LEAD_SCORE, "number": {"greater_than_or_equal_to": SCORE_WARM}},
-                ]
-            },
-            "sorts": [{"property": FIELD_LEAD_SCORE, "direction": "descending"}],
-        }
-        if cursor:
-            body["start_cursor"] = cursor
-
-        rate_limiter.wait()
-        try:
-            resp = notion_request("POST", f"{NOTION_BASE_URL}/databases/{NOTION_DATABASE_ID_CONTACTS}/query", json=body)
-            data = resp.json()
-        except Exception as e:
-            logger.error(f"Error fetching contacts: {e}")
-            break
-
-        results.extend(data.get("results", []))
-
-        if not data.get("has_more"):
-            break
-        cursor = data.get("next_cursor")
-
-    logger.info(f"Found {len(results)} Action Ready contacts")
-    return results
-
-
-# get_companies_with_open_tasks imported from task_dedup
-
+# fetch_actionable_contacts imported from task_fetcher
 
 # ─── Extract Contact Fields ──────────────────────────────────────────────────
 
@@ -742,50 +709,7 @@ def create_company_task(
         return None
 
 
-# ─── Rule 3: Opened-No-Reply WhatsApp Follow-up ─────────────────────────────
-
-def fetch_opened_no_reply_contacts() -> List[Dict]:
-    """
-    Rule 3: Find contacts who opened an email (Email Open Count ≥ 1) but never replied.
-    These are warm prospects who read the message but need a WhatsApp nudge.
-    Only returns Action Ready contacts (already scored + not DNC).
-    """
-    results = []
-    cursor = None
-
-    while True:
-        body = {
-            "page_size": 100,
-            "filter": {
-                "and": [
-                    {"property": FIELD_EMAIL_OPEN_COUNT, "number": {"greater_than_or_equal_to": 1}},
-                    {"property": FIELD_REPLIED, "checkbox": {"equals": False}},
-                    {"property": FIELD_ACTION_READY, "checkbox": {"equals": True}},
-                ]
-            },
-        }
-        if cursor:
-            body["start_cursor"] = cursor
-
-        rate_limiter.wait()
-        try:
-            resp = notion_request(
-                "POST",
-                f"{NOTION_BASE_URL}/databases/{NOTION_DATABASE_ID_CONTACTS}/query",
-                json=body,
-            )
-            data = resp.json()
-        except Exception as e:
-            logger.error(f"Error fetching opened-no-reply contacts: {e}")
-            break
-
-        results.extend(data.get("results", []))
-        if not data.get("has_more"):
-            break
-        cursor = data.get("next_cursor")
-
-    logger.info(f"Found {len(results)} contacts with opens but no reply (Rule 3)")
-    return results
+# fetch_opened_no_reply_contacts, fetch_open_intent_contacts imported from task_fetcher
 
 
 # ─── V12 Open Intent Engine (v4.0) ──────────────────────────────────────────
@@ -851,83 +775,7 @@ def fetch_open_intent_contacts() -> List[Dict]:
     return results
 
 
-def get_recent_open_intent_tasks_by_contact() -> Dict[str, Set[str]]:
-    """
-    72h contact-level dedup for Open-Intent tasks.
-
-    Returns: { contact_page_id: set(task_types_open_or_recent) }
-
-    Includes BOTH currently-open tasks AND tasks created in the last OPEN_INTENT_DEDUP_HOURS
-    even if they've already been completed — so a freshly-closed task doesn't immediately
-    re-fire from the same multi-open engagement window.
-    """
-    if not NOTION_DATABASE_ID_TASKS:
-        logger.warning("NOTION_DATABASE_ID_TASKS not set — skipping Open Intent dedup")
-        return {}
-
-    cutoff = datetime.now(timezone.utc) - timedelta(hours=OPEN_INTENT_DEDUP_HOURS)
-    cutoff_iso = cutoff.isoformat()
-
-    contact_tasks: Dict[str, Set[str]] = defaultdict(set)
-    cursor = None
-
-    # Only pull tasks whose task_type is one of the Open-Intent task types.
-    # We cannot filter on created_time via the select property, so we use the built-in
-    # "created_time" (not a user property — use `timestamp` filter).
-    task_type_or = [
-        {"property": FIELD_TASK_TYPE, "select": {"equals": tt}}
-        for tt in OPEN_INTENT_TASK_TYPES
-    ]
-
-    while True:
-        body = {
-            "page_size": 100,
-            "filter": {
-                "and": [
-                    {"or": task_type_or},
-                    {
-                        "timestamp": "created_time",
-                        "created_time": {"on_or_after": cutoff_iso},
-                    },
-                ]
-            },
-        }
-        if cursor:
-            body["start_cursor"] = cursor
-
-        rate_limiter.wait()
-        try:
-            resp = notion_request(
-                "POST",
-                f"{NOTION_BASE_URL}/databases/{NOTION_DATABASE_ID_TASKS}/query",
-                json=body,
-            )
-            data = resp.json()
-        except Exception as e:
-            logger.error(f"Error fetching recent Open-Intent tasks: {e}")
-            break
-
-        for page in data.get("results", []):
-            props = page.get("properties", {})
-            contact_rel = props.get(FIELD_TASK_CONTACT, {}).get("relation", [])
-            task_type_sel = props.get(FIELD_TASK_TYPE, {}).get("select")
-            task_type = task_type_sel.get("name") if task_type_sel else None
-            if not task_type:
-                continue
-            for rel in contact_rel:
-                cid = rel.get("id")
-                if cid:
-                    contact_tasks[cid].add(task_type)
-
-        if not data.get("has_more"):
-            break
-        cursor = data.get("next_cursor")
-
-    logger.info(
-        f"  Open-Intent dedup: {len(contact_tasks)} contacts with tasks in last "
-        f"{OPEN_INTENT_DEDUP_HOURS}h"
-    )
-    return dict(contact_tasks)
+# get_recent_open_intent_tasks_by_contact imported from task_fetcher
 
 
 def create_open_intent_task(
@@ -1026,48 +874,7 @@ def create_open_intent_task(
         return None
 
 
-# ─── Mark Overdue Tasks ──────────────────────────────────────────────────────
-
-def mark_overdue_tasks():
-    """Find tasks past due date and log them as overdue."""
-    if not NOTION_DATABASE_ID_TASKS:
-        return
-
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    cursor = None
-    overdue_count = 0
-
-    while True:
-        body = {
-            "page_size": 100,
-            "filter": {
-                "and": [
-                    {"property": FIELD_TASK_STATUS, "status": {"does_not_equal": "Completed"}},
-                    {"property": FIELD_TASK_DUE_DATE, "date": {"before": today}},
-                ]
-            },
-        }
-        if cursor:
-            body["start_cursor"] = cursor
-
-        rate_limiter.wait()
-        try:
-            resp = notion_request("POST", f"{NOTION_BASE_URL}/databases/{NOTION_DATABASE_ID_TASKS}/query", json=body)
-            data = resp.json()
-        except Exception as e:
-            logger.error(f"Error checking overdue tasks: {e}")
-            break
-
-        overdue_count += len(data.get("results", []))
-
-        if not data.get("has_more"):
-            break
-        cursor = data.get("next_cursor")
-
-    if overdue_count > 0:
-        logger.warning(f"  {overdue_count} overdue tasks found (past due date, not completed)")
-    else:
-        logger.info("  No overdue tasks")
+# mark_overdue_tasks imported from task_fetcher
 
 
 # ─── Main ────────────────────────────────────────────────────────────────────

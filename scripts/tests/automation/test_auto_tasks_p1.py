@@ -41,6 +41,7 @@ from core.constants import (
 )
 import pytest
 from automation import auto_tasks
+from automation import task_fetcher as tf
 
 
 # ─── Helpers ─────────────────────────────────────────────────────────────
@@ -158,6 +159,7 @@ def run_main(monkeypatch, argv=None, contacts_info=None,
     monkeypatch.setattr(sys, "argv", argv)
     monkeypatch.setattr(auto_tasks, "mark_overdue_tasks", lambda: None)
     monkeypatch.setattr(auto_tasks, "rate_limiter", DummyRateLimiter())
+    monkeypatch.setattr(tf, "rate_limiter", DummyRateLimiter())
 
     # Build controlled contact_info from Notion pages
     cpages = [make_contact_page() for _ in contacts_info]
@@ -169,10 +171,11 @@ def run_main(monkeypatch, argv=None, contacts_info=None,
 
     monkeypatch.setattr(auto_tasks, "get_companies_with_open_tasks", lambda: company_tasks)
 
-    # Step 4b company preload: notion_request GET per company
+    # Step 4b company preload: notion_request GET per company (in auto_tasks.py main())
     def mock_notion_req(method, url, json=None):
         return SimpleNamespace(json=lambda: company_page_builder())
     monkeypatch.setattr(auto_tasks, "notion_request", mock_notion_req)
+    monkeypatch.setattr(tf, "notion_request", mock_notion_req)
 
     monkeypatch.setattr(auto_tasks, "create_company_task",
                         lambda *a, **k: create_task_result)
@@ -194,24 +197,24 @@ class TestGetRecentOpenIntentTasks:
     """CRITICAL: 72h contact-level dedup for Open-Intent tasks."""
 
     def test_returns_empty_dict_when_no_tasks_db(self, monkeypatch):
-        monkeypatch.setattr(auto_tasks, "NOTION_DATABASE_ID_TASKS", None)
+        monkeypatch.setattr(tf, "NOTION_DATABASE_ID_TASKS", None)
         result = auto_tasks.get_recent_open_intent_tasks_by_contact()
         assert result == {}
 
     def test_returns_empty_when_no_tasks_found(self, monkeypatch):
-        monkeypatch.setattr(auto_tasks, "NOTION_DATABASE_ID_TASKS", "tasks-db")
-        monkeypatch.setattr(auto_tasks, "rate_limiter", DummyRateLimiter())
+        monkeypatch.setattr(tf, "NOTION_DATABASE_ID_TASKS", "tasks-db")
+        monkeypatch.setattr(tf, "rate_limiter", DummyRateLimiter())
 
         def fake(method, url, json=None):
             return SimpleNamespace(json=lambda: {"results": [], "has_more": False})
-        monkeypatch.setattr(auto_tasks, "notion_request", fake)
+        monkeypatch.setattr(tf, "notion_request", fake)
 
         result = auto_tasks.get_recent_open_intent_tasks_by_contact()
         assert result == {}
 
     def test_open_task_blocks_dedup(self, monkeypatch):
-        monkeypatch.setattr(auto_tasks, "NOTION_DATABASE_ID_TASKS", "tasks-db")
-        monkeypatch.setattr(auto_tasks, "rate_limiter", DummyRateLimiter())
+        monkeypatch.setattr(tf, "NOTION_DATABASE_ID_TASKS", "tasks-db")
+        monkeypatch.setattr(tf, "rate_limiter", DummyRateLimiter())
         calls = []
 
         def fake(method, url, json=None):
@@ -220,14 +223,14 @@ class TestGetRecentOpenIntentTasks:
                 "results": [make_oi_task_page("c-1", "Open-Intent Call")],
                 "has_more": False,
             })
-        monkeypatch.setattr(auto_tasks, "notion_request", fake)
+        monkeypatch.setattr(tf, "notion_request", fake)
 
         result = auto_tasks.get_recent_open_intent_tasks_by_contact()
         assert result == {"c-1": {"Open-Intent Call"}}
 
     def test_multiple_task_types_per_contact(self, monkeypatch):
-        monkeypatch.setattr(auto_tasks, "NOTION_DATABASE_ID_TASKS", "tasks-db")
-        monkeypatch.setattr(auto_tasks, "rate_limiter", DummyRateLimiter())
+        monkeypatch.setattr(tf, "NOTION_DATABASE_ID_TASKS", "tasks-db")
+        monkeypatch.setattr(tf, "rate_limiter", DummyRateLimiter())
 
         def fake(method, url, json=None):
             return SimpleNamespace(json=lambda: {
@@ -237,20 +240,20 @@ class TestGetRecentOpenIntentTasks:
                 ],
                 "has_more": False,
             })
-        monkeypatch.setattr(auto_tasks, "notion_request", fake)
+        monkeypatch.setattr(tf, "notion_request", fake)
 
         result = auto_tasks.get_recent_open_intent_tasks_by_contact()
         assert result == {"c-1": {"Open-Intent Call", "Open-Intent Email"}}
 
     def test_uses_created_time_filter_for_72h_window(self, monkeypatch):
-        monkeypatch.setattr(auto_tasks, "NOTION_DATABASE_ID_TASKS", "tasks-db")
-        monkeypatch.setattr(auto_tasks, "rate_limiter", DummyRateLimiter())
+        monkeypatch.setattr(tf, "NOTION_DATABASE_ID_TASKS", "tasks-db")
+        monkeypatch.setattr(tf, "rate_limiter", DummyRateLimiter())
         captured = {}
 
         def fake(method, url, json=None):
             captured["filter"] = json.get("filter")
             return SimpleNamespace(json=lambda: {"results": [], "has_more": False})
-        monkeypatch.setattr(auto_tasks, "notion_request", fake)
+        monkeypatch.setattr(tf, "notion_request", fake)
 
         auto_tasks.get_recent_open_intent_tasks_by_contact()
         filt = captured["filter"]
@@ -258,12 +261,12 @@ class TestGetRecentOpenIntentTasks:
         assert "on_or_after" in str(filt)
 
     def test_handles_api_error_gracefully(self, monkeypatch):
-        monkeypatch.setattr(auto_tasks, "NOTION_DATABASE_ID_TASKS", "tasks-db")
-        monkeypatch.setattr(auto_tasks, "rate_limiter", DummyRateLimiter())
+        monkeypatch.setattr(tf, "NOTION_DATABASE_ID_TASKS", "tasks-db")
+        monkeypatch.setattr(tf, "rate_limiter", DummyRateLimiter())
 
         def fail(*a, **k):
             raise Exception("API error")
-        monkeypatch.setattr(auto_tasks, "notion_request", fail)
+        monkeypatch.setattr(tf, "notion_request", fail)
 
         result = auto_tasks.get_recent_open_intent_tasks_by_contact()
         assert result == {}
@@ -275,17 +278,17 @@ class TestFetchActionableContacts:
     """CRITICAL: Action Ready contact fetch with pagination and error handling."""
 
     def test_returns_empty_on_api_error(self, monkeypatch):
-        monkeypatch.setattr(auto_tasks, "rate_limiter", DummyRateLimiter())
+        monkeypatch.setattr(tf, "rate_limiter", DummyRateLimiter())
 
         def fail(*a, **k):
             raise Exception("API error")
-        monkeypatch.setattr(auto_tasks, "notion_request", fail)
+        monkeypatch.setattr(tf, "notion_request", fail)
 
         result = auto_tasks.fetch_actionable_contacts()
         assert result == []
 
     def test_pagination_follows_next_cursor(self, monkeypatch):
-        monkeypatch.setattr(auto_tasks, "rate_limiter", DummyRateLimiter())
+        monkeypatch.setattr(tf, "rate_limiter", DummyRateLimiter())
         call_count = [0]
 
         def fake(method, url, json=None):
@@ -300,20 +303,20 @@ class TestFetchActionableContacts:
                 "results": [make_contact_page("c-2")],
                 "has_more": False,
             })
-        monkeypatch.setattr(auto_tasks, "notion_request", fake)
+        monkeypatch.setattr(tf, "notion_request", fake)
 
         result = auto_tasks.fetch_actionable_contacts()
         assert len(result) == 2
         assert call_count[0] == 2
 
     def test_filter_includes_action_ready_and_score(self, monkeypatch):
-        monkeypatch.setattr(auto_tasks, "rate_limiter", DummyRateLimiter())
+        monkeypatch.setattr(tf, "rate_limiter", DummyRateLimiter())
         captured = {}
 
         def fake(method, url, json=None):
             captured["json"] = json
             return SimpleNamespace(json=lambda: {"results": [], "has_more": False})
-        monkeypatch.setattr(auto_tasks, "notion_request", fake)
+        monkeypatch.setattr(tf, "notion_request", fake)
 
         auto_tasks.fetch_actionable_contacts()
         filt = captured["json"]["filter"]["and"]
@@ -325,23 +328,23 @@ class TestFetchOpenedNoReply:
     """CRITICAL: Rule 3 opened-no-reply fetch."""
 
     def test_returns_empty_on_api_error(self, monkeypatch):
-        monkeypatch.setattr(auto_tasks, "rate_limiter", DummyRateLimiter())
+        monkeypatch.setattr(tf, "rate_limiter", DummyRateLimiter())
 
         def fail(*a, **k):
             raise Exception("API error")
-        monkeypatch.setattr(auto_tasks, "notion_request", fail)
+        monkeypatch.setattr(tf, "notion_request", fail)
 
         result = auto_tasks.fetch_opened_no_reply_contacts()
         assert result == []
 
     def test_filter_includes_open_count_and_replied(self, monkeypatch):
-        monkeypatch.setattr(auto_tasks, "rate_limiter", DummyRateLimiter())
+        monkeypatch.setattr(tf, "rate_limiter", DummyRateLimiter())
         captured = {}
 
         def fake(method, url, json=None):
             captured["json"] = json
             return SimpleNamespace(json=lambda: {"results": [], "has_more": False})
-        monkeypatch.setattr(auto_tasks, "notion_request", fake)
+        monkeypatch.setattr(tf, "notion_request", fake)
 
         auto_tasks.fetch_opened_no_reply_contacts()
         filt = captured["json"]["filter"]["and"]
@@ -353,23 +356,24 @@ class TestFetchOpenIntentContacts:
     """CRITICAL: V12 Open Intent contact fetch."""
 
     def test_returns_empty_on_api_error(self, monkeypatch):
-        monkeypatch.setattr(auto_tasks, "rate_limiter", DummyRateLimiter())
+        monkeypatch.setattr(tf, "rate_limiter", DummyRateLimiter())
 
         def fail(*a, **k):
             raise Exception("API error")
-        monkeypatch.setattr(auto_tasks, "notion_request", fail)
+        monkeypatch.setattr(tf, "notion_request", fail)
 
         result = auto_tasks.fetch_open_intent_contacts()
         assert result == []
 
     def test_filter_includes_oi_tier_and_multi_open(self, monkeypatch):
-        monkeypatch.setattr(auto_tasks, "rate_limiter", DummyRateLimiter())
         captured = {}
 
         def fake(method, url, json=None):
             captured["json"] = json
             return SimpleNamespace(json=lambda: {"results": [], "has_more": False})
-        monkeypatch.setattr(auto_tasks, "notion_request", fake)
+        func_globals = auto_tasks.fetch_open_intent_contacts.__globals__
+        monkeypatch.setitem(func_globals, "notion_request", fake)
+        monkeypatch.setitem(func_globals, "rate_limiter", DummyRateLimiter())
 
         auto_tasks.fetch_open_intent_contacts()
         filt = captured["json"]["filter"]["and"]
@@ -381,13 +385,14 @@ class TestFetchOpenIntentContacts:
         assert any(p.get("property") == FIELD_MULTI_OPEN_TRIGGERED for p in or_items)
 
     def test_filter_excludes_replied(self, monkeypatch):
-        monkeypatch.setattr(auto_tasks, "rate_limiter", DummyRateLimiter())
         captured = {}
 
         def fake(method, url, json=None):
             captured["json"] = json
             return SimpleNamespace(json=lambda: {"results": [], "has_more": False})
-        monkeypatch.setattr(auto_tasks, "notion_request", fake)
+        func_globals = auto_tasks.fetch_open_intent_contacts.__globals__
+        monkeypatch.setitem(func_globals, "notion_request", fake)
+        monkeypatch.setitem(func_globals, "rate_limiter", DummyRateLimiter())
 
         auto_tasks.fetch_open_intent_contacts()
         filt = captured["json"]["filter"]["and"]
@@ -490,7 +495,7 @@ class TestMainOrchestration:
 
         monkeypatch.setattr(auto_tasks, "extract_contact_info", lambda page: next(info_iter))
         monkeypatch.setattr(auto_tasks, "mark_overdue_tasks", lambda: None)
-        monkeypatch.setattr(auto_tasks, "rate_limiter", DummyRateLimiter())
+        monkeypatch.setattr(tf, "rate_limiter", DummyRateLimiter())
         monkeypatch.setattr(auto_tasks, "fetch_actionable_contacts", lambda: [make_contact_page()])
         monkeypatch.setattr(auto_tasks, "get_companies_with_open_tasks", lambda: {})
         monkeypatch.setattr(auto_tasks, "fetch_opened_no_reply_contacts", lambda: [wa_page])
@@ -519,7 +524,7 @@ class TestMainOrchestration:
 
         monkeypatch.setattr(auto_tasks, "extract_contact_info", lambda page: next(info_iter))
         monkeypatch.setattr(auto_tasks, "mark_overdue_tasks", lambda: None)
-        monkeypatch.setattr(auto_tasks, "rate_limiter", DummyRateLimiter())
+        monkeypatch.setattr(tf, "rate_limiter", DummyRateLimiter())
         monkeypatch.setattr(auto_tasks, "fetch_actionable_contacts", lambda: [make_contact_page()])
         monkeypatch.setattr(auto_tasks, "get_companies_with_open_tasks", lambda: {})
         monkeypatch.setattr(auto_tasks, "fetch_opened_no_reply_contacts", lambda: [])
@@ -558,7 +563,7 @@ class TestMainOrchestration:
         """--skip-open-intent + --only-open-intent → argparse error."""
         monkeypatch.setattr(sys, "argv", ["auto_tasks.py", "--skip-open-intent", "--only-open-intent"])
         monkeypatch.setattr(auto_tasks, "mark_overdue_tasks", lambda: None)
-        monkeypatch.setattr(auto_tasks, "rate_limiter", DummyRateLimiter())
+        monkeypatch.setattr(tf, "rate_limiter", DummyRateLimiter())
 
         import io
         from contextlib import redirect_stderr
