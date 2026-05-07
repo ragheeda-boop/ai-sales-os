@@ -2,6 +2,9 @@
 """
 AI Sales OS — Meeting Tracker v2.0 (Company-Centric)
 
+Orchestrator module — delegates to extracted sub-modules for fetching,
+payload building, stage updates, dedup, and stats persistence.
+
 Two modes:
   1. Notion-native (default): Process meetings already in Notion Meetings DB.
      Finds meetings with linked contacts → updates Contact fields (Meeting Booked, Stage).
@@ -35,21 +38,15 @@ import json
 import logging
 import time
 import argparse
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Dict, List, Optional, Set, Tuple
 from dotenv import load_dotenv
 
 load_dotenv()
 
-sys.path.insert(0, os.path.dirname(__file__))
-from core.notion_helpers import (
-    NOTION_DATABASE_ID_CONTACTS,
-    rate_limiter,
-    notion_request,
-    create_page,
-    update_page,
-    NOTION_BASE_URL,
-)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+# ─── Imports from core ────────────────────────────────────────────────────────
 from core.constants import (
     FIELD_FULL_NAME, FIELD_EMAIL, FIELD_MEETING_BOOKED,
     FIELD_OUTREACH_STATUS, FIELD_STAGE, FIELD_LEAD_TIER,
@@ -61,16 +58,47 @@ from core.constants import (
     FIELD_MEETING_OWNER, FIELD_MEETING_PARTICIPANTS, FIELD_OUTCOME_IMPACT,
     MEETING_TYPE_DISCOVERY, MEETING_TYPE_OTHER,
     OUTREACH_MEETING_BOOKED, OUTREACH_BLOCKED,
-    # Company-Centric v2.0
     FIELD_COMPANY_NAME, FIELD_PRIMARY_COMPANY_OWNER, FIELD_COMPANY_STAGE,
     COMPANY_STAGE_MEETING, COMPANY_STAGE_OPPORTUNITY, COMPANY_STAGE_CUSTOMER,
     COMPANY_STAGE_CHURNED,
 )
+from core.notion_helpers import (
+    NOTION_DATABASE_ID_CONTACTS,
+    rate_limiter,
+    notion_request,
+    create_page,
+    update_page,
+    NOTION_BASE_URL,
+)
+
+# ─── Imports from extracted modules ───────────────────────────────────────────
+from meeting_dedup import build_meeting_dedup_key
+from meeting_fetcher import (
+    preload_contact_emails,
+    preload_existing_meetings,
+    get_calendar_service,
+    fetch_calendar_events,
+    fetch_unprocessed_meetings,
+    fetch_contact_meeting_status,
+    resolve_company_from_contact,
+    fetch_company_primary_owner,
+    fetch_company_current_stage,
+)
+from meeting_payloads import (
+    create_meeting_from_event,
+    update_contact_meeting_booked,
+)
+from meeting_stage_updater import (
+    HIGHER_PRIORITY_STAGES,
+    auto_link_company_on_meeting,
+    update_company_stage_to_meeting,
+    assign_meeting_owner,
+)
+from meeting_stats import save_meeting_stats
 
 # ─── Config ──────────────────────────────────────────────────────────────────
 
 NOTION_DATABASE_ID_MEETINGS = os.getenv("NOTION_DATABASE_ID_MEETINGS")
-GOOGLE_CALENDAR_CREDENTIALS = os.getenv("GOOGLE_CALENDAR_CREDENTIALS")
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 # ─── Logging ─────────────────────────────────────────────────────────────────
@@ -79,586 +107,14 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(levelname)s - %(message)s",
     handlers=[
-        logging.FileHandler(os.path.join(os.path.dirname(os.path.abspath(__file__)), "meeting_tracker.log"), encoding="utf-8"),
+        logging.FileHandler(os.path.join(SCRIPT_DIR, "meeting_tracker.log"), encoding="utf-8"),
         logging.StreamHandler(sys.stdout),
     ],
 )
 logger = logging.getLogger(__name__)
 
 
-# ─── Google Calendar ─────────────────────────────────────────────────────────
-
-def get_calendar_service():
-    """Build Google Calendar API service from credentials."""
-    try:
-        from google.oauth2.credentials import Credentials
-        from googleapiclient.discovery import build
-    except ImportError:
-        logger.error(
-            "Google API libraries not installed. "
-            "Run: pip install google-api-python-client google-auth-oauthlib"
-        )
-        return None
-
-    if not GOOGLE_CALENDAR_CREDENTIALS:
-        logger.warning("GOOGLE_CALENDAR_CREDENTIALS not set — calendar sync disabled")
-        return None
-
-    try:
-        creds_data = json.loads(GOOGLE_CALENDAR_CREDENTIALS)
-        creds = Credentials.from_authorized_user_info(creds_data)
-        service = build("calendar", "v3", credentials=creds, cache_discovery=False)
-        return service
-    except Exception as e:
-        logger.error(f"Failed to initialize Calendar API: {e}")
-        return None
-
-
-def fetch_calendar_events(service, days: int = 2) -> List[Dict]:
-    """Fetch calendar events from the last N days."""
-    now = datetime.now(timezone.utc)
-    time_min = (now - timedelta(days=days)).isoformat()
-    time_max = (now + timedelta(days=1)).isoformat()  # include tomorrow
-
-    events = []
-    page_token = None
-
-    while True:
-        try:
-            result = service.events().list(
-                calendarId="primary",
-                timeMin=time_min,
-                timeMax=time_max,
-                maxResults=100,
-                singleEvents=True,
-                orderBy="startTime",
-                pageToken=page_token,
-            ).execute()
-        except Exception as e:
-            logger.error(f"Error fetching calendar events: {e}")
-            break
-
-        for event in result.get("items", []):
-            # Skip cancelled events and all-day events without attendees
-            if event.get("status") == "cancelled":
-                continue
-
-            attendees = event.get("attendees", [])
-            if not attendees:
-                continue  # Skip events with no attendees
-
-            start = event.get("start", {})
-            end = event.get("end", {})
-
-            # Parse start/end times
-            start_dt = start.get("dateTime", start.get("date", ""))
-            end_dt = end.get("dateTime", end.get("date", ""))
-
-            # Calculate duration in minutes
-            duration = 0
-            try:
-                if "T" in start_dt and "T" in end_dt:
-                    s = datetime.fromisoformat(start_dt.replace("Z", "+00:00"))
-                    e = datetime.fromisoformat(end_dt.replace("Z", "+00:00"))
-                    duration = int((e - s).total_seconds() / 60)
-            except Exception:
-                pass
-
-            events.append({
-                "id": event.get("id", ""),
-                "summary": event.get("summary", "Untitled Meeting"),
-                "description": event.get("description", ""),
-                "start": start_dt,
-                "end": end_dt,
-                "duration": duration,
-                "location": event.get("location", ""),
-                "hangout_link": event.get("hangoutLink", ""),
-                "html_link": event.get("htmlLink", ""),
-                "attendees": [
-                    a.get("email", "").lower().strip()
-                    for a in attendees
-                    if a.get("email")
-                ],
-                "organizer_email": event.get("organizer", {}).get("email", ""),
-            })
-
-        page_token = result.get("nextPageToken")
-        if not page_token:
-            break
-
-    logger.info(f"Fetched {len(events)} calendar events from last {days} days")
-    return events
-
-
-# ─── Notion Contact Lookup ───────────────────────────────────────────────────
-
-def preload_contact_emails() -> Dict[str, Dict]:
-    """
-    Pre-load contact emails + page IDs + company relations.
-    Returns: { email: { page_id, name, company_ids, tier, score } }
-    """
-    lookup = {}
-    cursor = None
-    count = 0
-
-    logger.info("Pre-loading contact emails from Notion...")
-
-    while True:
-        body = {"page_size": 100}
-        if cursor:
-            body["start_cursor"] = cursor
-
-        try:
-            resp = notion_request(
-                "POST",
-                f"{NOTION_BASE_URL}/databases/{NOTION_DATABASE_ID_CONTACTS}/query",
-                json=body,
-            )
-            data = resp.json()
-        except Exception as e:
-            logger.error(f"Error pre-loading contacts: {e}")
-            break
-
-        for page in data.get("results", []):
-            pid = page["id"]
-            props = page.get("properties", {})
-
-            email_val = props.get(FIELD_EMAIL, {}).get("email")
-            if not email_val:
-                continue
-
-            email = email_val.strip().lower()
-            name_items = props.get(FIELD_FULL_NAME, {}).get("title", [])
-            name = name_items[0]["text"]["content"] if name_items else "Unknown"
-
-            # Company relation
-            company_rel = props.get(FIELD_COMPANY_RELATION, {}).get("relation", [])
-            company_ids = [r["id"] for r in company_rel] if company_rel else []
-
-            tier_sel = props.get(FIELD_LEAD_TIER, {}).get("select")
-            tier = tier_sel.get("name", "") if tier_sel else ""
-
-            score = props.get(FIELD_LEAD_SCORE, {}).get("number", 0) or 0
-
-            lookup[email] = {
-                "page_id": pid,
-                "name": name,
-                "company_ids": company_ids,
-                "tier": tier,
-                "score": score,
-            }
-            count += 1
-
-        if not data.get("has_more"):
-            break
-        cursor = data.get("next_cursor")
-
-    logger.info(f"Pre-loaded {count} contacts with emails")
-    return lookup
-
-
-# ─── Existing Meetings Lookup ────────────────────────────────────────────────
-
-def preload_existing_meetings() -> Set[str]:
-    """
-    Load existing meeting titles to prevent duplicates.
-    Returns: set of meeting titles (lowercase).
-    """
-    if not NOTION_DATABASE_ID_MEETINGS:
-        return set()
-
-    titles = set()
-    cursor = None
-
-    while True:
-        body = {"page_size": 100}
-        if cursor:
-            body["start_cursor"] = cursor
-
-        try:
-            resp = notion_request(
-                "POST",
-                f"{NOTION_BASE_URL}/databases/{NOTION_DATABASE_ID_MEETINGS}/query",
-                json=body,
-            )
-            data = resp.json()
-        except Exception as e:
-            logger.error(f"Error pre-loading meetings: {e}")
-            break
-
-        for page in data.get("results", []):
-            props = page.get("properties", {})
-            title_items = props.get(FIELD_MEETING_TITLE, {}).get("title", [])
-            if title_items:
-                t = title_items[0].get("text", {}).get("content", "").strip().lower()
-                if t:
-                    titles.add(t)
-
-        if not data.get("has_more"):
-            break
-        cursor = data.get("next_cursor")
-
-    logger.info(f"Pre-loaded {len(titles)} existing meetings")
-    return titles
-
-
-# ─── Meeting Creation ────────────────────────────────────────────────────────
-
-def build_meeting_dedup_key(event_summary: str, event_start: str) -> str:
-    """Create a dedup key from summary + date."""
-    date_part = event_start[:10] if event_start else ""
-    return f"{event_summary.strip().lower()}|{date_part}"
-
-
-def create_meeting_from_event(
-    event: Dict,
-    matched_contacts: List[Dict],
-    dry_run: bool = False,
-) -> Optional[str]:
-    """Create a Meeting record in Notion from a calendar event."""
-    if not NOTION_DATABASE_ID_MEETINGS:
-        logger.error("NOTION_DATABASE_ID_MEETINGS not set")
-        return None
-
-    # Use first matched contact as primary
-    primary = matched_contacts[0]
-
-    properties = {
-        FIELD_MEETING_TITLE: {
-            "title": [{"text": {"content": event["summary"][:100]}}]
-        },
-        FIELD_MEETING_TYPE: {"select": {"name": MEETING_TYPE_DISCOVERY}},
-        FIELD_MEETING_TIMEZONE: {"select": {"name": "AST (UTC+3)"}},
-    }
-
-    # Scheduled date
-    if event.get("start"):
-        date_obj = {"start": event["start"]}
-        if "T" in event["start"]:
-            date_obj["start"] = event["start"]
-        properties[FIELD_MEETING_SCHEDULED_DATE] = {"date": date_obj}
-
-    # Duration
-    if event.get("duration") and event["duration"] > 0:
-        properties[FIELD_MEETING_DURATION] = {"number": event["duration"]}
-
-    # Attendees count
-    properties[FIELD_MEETING_NUM_ATTENDEES] = {
-        "number": len(event.get("attendees", []))
-    }
-
-    # Meeting link
-    link = event.get("hangout_link") or event.get("html_link") or ""
-    if link:
-        properties[FIELD_MEETING_LINK] = {"url": link}
-
-    # Agenda from event description
-    desc = event.get("description", "")
-    if desc:
-        properties[FIELD_MEETING_AGENDA] = {
-            "rich_text": [{"text": {"content": desc[:2000]}}]
-        }
-
-    # Primary Contact relation
-    properties[FIELD_MEETING_CONTACT] = {
-        "relation": [{"id": primary["page_id"]}]
-    }
-
-    # Company relation (from primary contact)
-    if primary.get("company_ids"):
-        properties[FIELD_MEETING_COMPANY] = {
-            "relation": [{"id": primary["company_ids"][0]}]
-        }
-
-    if dry_run:
-        logger.info(
-            f"  [DRY RUN] Would create meeting: {event['summary']} "
-            f"| Contact: {primary['name']} | Date: {event.get('start', 'N/A')}"
-        )
-        return "dry-run-id"
-
-    try:
-        page_id = create_page(NOTION_DATABASE_ID_MEETINGS, properties)
-        logger.info(f"  Created meeting: {event['summary']} → {page_id}")
-        return page_id
-    except Exception as e:
-        logger.error(f"  Failed to create meeting '{event['summary']}': {e}")
-        return None
-
-
-def update_contact_meeting_booked(
-    contact: Dict,
-    dry_run: bool = False,
-) -> bool:
-    """Update contact: Meeting Booked=True, Outreach Status=Meeting Booked, Stage=Engaged."""
-    properties = {
-        FIELD_MEETING_BOOKED: {"checkbox": True},
-    }
-
-    # Only update Outreach Status if not in a blocked state
-    # and not already a more advanced status
-    properties[FIELD_OUTREACH_STATUS] = {
-        "select": {"name": OUTREACH_MEETING_BOOKED}
-    }
-
-    # Update Stage to Engaged (if not already Customer/Churned)
-    properties[FIELD_STAGE] = {"select": {"name": "Engaged"}}
-
-    if dry_run:
-        logger.info(f"  [DRY RUN] Would update contact: {contact['name']} → Meeting Booked")
-        return True
-
-    try:
-        update_page(contact["page_id"], properties)
-        logger.info(f"  Updated contact: {contact['name']} → Meeting Booked")
-        return True
-    except Exception as e:
-        logger.error(f"  Failed to update contact {contact['name']}: {e}")
-        return False
-
-
-# ─── Notion-Native Processing ─────────────────────────────────────────────────
-
-def fetch_unprocessed_meetings(days: int = 7) -> List[Dict]:
-    """
-    Fetch meetings from Notion Meetings DB that have a linked Contact
-    but where the Contact hasn't been updated yet (Meeting Booked != True).
-    Also finds meetings without linked contacts that need attention.
-    """
-    if not NOTION_DATABASE_ID_MEETINGS:
-        return []
-
-    cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%d")
-    results = []
-    cursor = None
-
-    while True:
-        body = {
-            "page_size": 100,
-            "filter": {
-                "and": [
-                    {
-                        "property": FIELD_MEETING_SCHEDULED_DATE,
-                        "date": {"on_or_after": cutoff},
-                    },
-                ]
-            },
-            "sorts": [{"property": FIELD_MEETING_SCHEDULED_DATE, "direction": "descending"}],
-        }
-        if cursor:
-            body["start_cursor"] = cursor
-
-        rate_limiter.wait()
-        try:
-            resp = notion_request(
-                "POST",
-                f"{NOTION_BASE_URL}/databases/{NOTION_DATABASE_ID_MEETINGS}/query",
-                json=body,
-            )
-            data = resp.json()
-        except Exception as e:
-            logger.error(f"Error fetching meetings from Notion: {e}")
-            break
-
-        for page in data.get("results", []):
-            pid = page["id"]
-            props = page.get("properties", {})
-
-            title_items = props.get(FIELD_MEETING_TITLE, {}).get("title", [])
-            title = title_items[0]["text"]["content"] if title_items else "Unknown"
-
-            type_sel = props.get(FIELD_MEETING_TYPE, {}).get("select")
-            meeting_type = type_sel.get("name", "") if type_sel else ""
-
-            outcome_sel = props.get(FIELD_MEETING_OUTCOME, {}).get("select")
-            outcome = outcome_sel.get("name", "") if outcome_sel else ""
-
-            date_prop = props.get(FIELD_MEETING_SCHEDULED_DATE, {}).get("date")
-            scheduled = date_prop.get("start", "") if date_prop else ""
-
-            # Get linked contact(s)
-            contact_rel = props.get(FIELD_MEETING_CONTACT, {}).get("relation", [])
-            contact_ids = [r["id"] for r in contact_rel] if contact_rel else []
-
-            # Get linked company
-            company_rel = props.get(FIELD_MEETING_COMPANY, {}).get("relation", [])
-            company_ids = [r["id"] for r in company_rel] if company_rel else []
-
-            results.append({
-                "page_id": pid,
-                "title": title,
-                "type": meeting_type,
-                "outcome": outcome,
-                "scheduled": scheduled,
-                "contact_ids": contact_ids,
-                "company_ids": company_ids,
-            })
-
-        if not data.get("has_more"):
-            break
-        cursor = data.get("next_cursor")
-
-    logger.info(f"Found {len(results)} meetings in Notion (last {days} days)")
-    return results
-
-
-def fetch_contact_meeting_status(contact_id: str) -> Dict:
-    """Check if a contact already has Meeting Booked = True."""
-    rate_limiter.wait()
-    try:
-        resp = notion_request("GET", f"{NOTION_BASE_URL}/pages/{contact_id}")
-        page = resp.json()
-        props = page.get("properties", {})
-
-        name_items = props.get(FIELD_FULL_NAME, {}).get("title", [])
-        name = name_items[0]["text"]["content"] if name_items else "Unknown"
-
-        meeting_booked = props.get(FIELD_MEETING_BOOKED, {}).get("checkbox", False)
-        outreach_sel = props.get(FIELD_OUTREACH_STATUS, {}).get("select")
-        outreach = outreach_sel.get("name", "") if outreach_sel else ""
-
-        return {
-            "page_id": contact_id,
-            "name": name,
-            "meeting_booked": meeting_booked,
-            "outreach_status": outreach,
-        }
-    except Exception as e:
-        logger.error(f"Error fetching contact {contact_id}: {e}")
-        return {}
-
-
-def resolve_company_from_contact(contact_id: str) -> Optional[str]:
-    """Fetch a contact's linked company ID from Notion."""
-    rate_limiter.wait()
-    try:
-        resp = notion_request("GET", f"{NOTION_BASE_URL}/pages/{contact_id}")
-        props = resp.json().get("properties", {})
-        comp_rel = props.get(FIELD_COMPANY_RELATION, {}).get("relation", [])
-        if comp_rel:
-            return comp_rel[0]["id"]
-    except Exception as e:
-        logger.warning(f"Could not resolve company for contact {contact_id}: {e}")
-    return None
-
-
-def fetch_company_primary_owner(company_id: str) -> str:
-    """Fetch Primary Company Owner name from Companies DB."""
-    rate_limiter.wait()
-    try:
-        resp = notion_request("GET", f"{NOTION_BASE_URL}/pages/{company_id}")
-        props = resp.json().get("properties", {})
-        owner_sel = props.get(FIELD_PRIMARY_COMPANY_OWNER, {}).get("select")
-        if owner_sel:
-            return owner_sel.get("name", "")
-    except Exception as e:
-        logger.warning(f"Could not fetch company owner for {company_id}: {e}")
-    return ""
-
-
-def fetch_company_current_stage(company_id: str) -> str:
-    """Fetch current Company Stage from Companies DB."""
-    rate_limiter.wait()
-    try:
-        resp = notion_request("GET", f"{NOTION_BASE_URL}/pages/{company_id}")
-        props = resp.json().get("properties", {})
-        stage_sel = props.get(FIELD_COMPANY_STAGE, {}).get("select")
-        if stage_sel:
-            return stage_sel.get("name", "")
-    except Exception as e:
-        logger.warning(f"Could not fetch company stage for {company_id}: {e}")
-    return ""
-
-
-# Company stages that should NOT be overwritten by "Meeting"
-HIGHER_PRIORITY_STAGES = {
-    COMPANY_STAGE_OPPORTUNITY,
-    COMPANY_STAGE_CUSTOMER,
-    COMPANY_STAGE_CHURNED,
-}
-
-
-def auto_link_company_on_meeting(meeting: Dict, dry_run: bool = False) -> Optional[str]:
-    """
-    v2.0: If a meeting has Contact(s) but no Company, resolve the Company
-    from the first Contact's company relation and write it back to the meeting.
-    Returns the company_id if linked (or already linked).
-    """
-    # Already has a company
-    if meeting.get("company_ids"):
-        return meeting["company_ids"][0]
-
-    if not meeting.get("contact_ids"):
-        return None
-
-    company_id = resolve_company_from_contact(meeting["contact_ids"][0])
-    if not company_id:
-        return None
-
-    if not dry_run:
-        try:
-            update_page(meeting["page_id"], {
-                FIELD_MEETING_COMPANY: {"relation": [{"id": company_id}]}
-            })
-            logger.info(f"  Auto-linked Company {company_id} to meeting '{meeting['title']}'")
-        except Exception as e:
-            logger.warning(f"  Could not auto-link company to meeting: {e}")
-            return None
-
-    meeting["company_ids"] = [company_id]
-    return company_id
-
-
-def update_company_stage_to_meeting(company_id: str, dry_run: bool = False) -> bool:
-    """
-    v2.0: Set Company Stage → "Meeting" if current stage is lower priority.
-    Does NOT overwrite Opportunity, Customer, or Churned.
-    """
-    current_stage = fetch_company_current_stage(company_id)
-    if current_stage in HIGHER_PRIORITY_STAGES:
-        logger.debug(f"  Company {company_id} stage '{current_stage}' is higher priority — not overwriting")
-        return False
-
-    if current_stage == COMPANY_STAGE_MEETING:
-        return False  # Already at Meeting
-
-    if dry_run:
-        logger.info(f"  [DRY RUN] Would set Company Stage → Meeting for {company_id}")
-        return True
-
-    try:
-        update_page(company_id, {
-            FIELD_COMPANY_STAGE: {"select": {"name": COMPANY_STAGE_MEETING}}
-        })
-        logger.info(f"  Updated Company Stage → Meeting for {company_id}")
-        return True
-    except Exception as e:
-        logger.warning(f"  Could not update company stage: {e}")
-        return False
-
-
-def assign_meeting_owner(meeting: Dict, company_id: str, dry_run: bool = False) -> bool:
-    """
-    v2.0: Set Meeting Owner from Primary Company Owner.
-    """
-    primary_owner = fetch_company_primary_owner(company_id)
-    if not primary_owner:
-        return False
-
-    if dry_run:
-        logger.info(f"  [DRY RUN] Would set Meeting Owner → {primary_owner} for '{meeting['title']}'")
-        return True
-
-    try:
-        update_page(meeting["page_id"], {
-            FIELD_MEETING_OWNER: {"select": {"name": primary_owner}}
-        })
-        logger.info(f"  Set Meeting Owner → {primary_owner} for '{meeting['title']}'")
-        return True
-    except Exception as e:
-        logger.warning(f"  Could not set meeting owner: {e}")
-        return False
-
+# ─── Orchestrator: Notion-native Pipeline ─────────────────────────────────────
 
 def process_notion_meetings(
     meetings: List[Dict],
@@ -685,7 +141,7 @@ def process_notion_meetings(
     }
 
     processed = 0
-    companies_updated: Set[str] = set()  # Track companies already stage-updated this run
+    companies_updated: Set[str] = set()
 
     for meeting in meetings:
         if processed >= limit:
@@ -693,13 +149,12 @@ def process_notion_meetings(
 
         if not meeting["contact_ids"]:
             stats["no_contact_linked"] += 1
-            logger.debug(f"  Meeting '{meeting['title']}' has no linked contact — skipping")
+            logger.debug(f"  Meeting '{meeting['title']}' has no linked contact \u2014 skipping")
             continue
 
         # v2.0: Auto-link Company if missing
         company_id = auto_link_company_on_meeting(meeting, dry_run)
         if company_id and not meeting.get("_had_company"):
-            # Check if we just linked it (wasn't there before)
             if len(meeting.get("company_ids", [])) > 0:
                 stats["companies_linked"] += 1
 
@@ -725,14 +180,14 @@ def process_notion_meetings(
             if contact_info.get("meeting_booked"):
                 stats["already_processed"] += 1
                 logger.debug(
-                    f"  Contact '{contact_info['name']}' already has Meeting Booked — skipping"
+                    f"  Contact '{contact_info['name']}' already has Meeting Booked \u2014 skipping"
                 )
                 continue
 
             # Check if outreach is in a blocked state
             if contact_info.get("outreach_status") in OUTREACH_BLOCKED:
                 logger.debug(
-                    f"  Contact '{contact_info['name']}' has blocked outreach status — skipping"
+                    f"  Contact '{contact_info['name']}' has blocked outreach status \u2014 skipping"
                 )
                 stats["already_processed"] += 1
                 continue
@@ -748,7 +203,7 @@ def process_notion_meetings(
     return stats
 
 
-# ─── Calendar Pipeline ────────────────────────────────────────────────────────
+# ─── Orchestrator: Calendar Pipeline ──────────────────────────────────────────
 
 def process_calendar_events(
     events: List[Dict],
@@ -788,9 +243,7 @@ def process_calendar_events(
         stats["matched"] += 1
 
         # Dedup check: summary + date
-        dedup_key = build_meeting_dedup_key(event["summary"], event.get("start", ""))
         title_lower = event["summary"].strip().lower()
-        date_prefix = event.get("start", "")[:10]
 
         # Check if this meeting title already exists
         if title_lower in existing_meetings:
@@ -821,7 +274,7 @@ def process_calendar_events(
 # ─── Main ────────────────────────────────────────────────────────────────────
 
 def main():
-    parser = argparse.ArgumentParser(description="AI Sales OS — Meeting Tracker v2.0 (Company-Centric)")
+    parser = argparse.ArgumentParser(description="AI Sales OS \u2014 Meeting Tracker v2.0 (Company-Centric)")
     parser.add_argument("--dry-run", action="store_true", help="Preview without writing")
     parser.add_argument("--days", type=int, default=7, help="Scan last N days (default: 7)")
     parser.add_argument("--limit", type=int, default=50, help="Max meetings/contacts to process")
@@ -905,12 +358,7 @@ def main():
     stats["runtime_seconds"] = round(elapsed, 1)
     stats["timestamp"] = datetime.now(timezone.utc).isoformat()
 
-    stats_file = os.path.join(SCRIPT_DIR, "last_meeting_tracker_stats.json")
-    try:
-        with open(stats_file, "w") as f:
-            json.dump(stats, f, indent=2)
-    except Exception as e:
-        logger.warning(f"Could not save stats: {e}")
+    save_meeting_stats(stats, SCRIPT_DIR)
 
     # Summary
     logger.info("")

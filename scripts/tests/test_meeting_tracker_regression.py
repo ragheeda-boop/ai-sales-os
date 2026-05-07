@@ -26,6 +26,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "meetings"))
 
 import meeting_tracker as mt
+import meeting_payloads as mp
+import meeting_fetcher as mf
 from core.constants import MEETING_TYPE_DISCOVERY, MEETING_OUTCOME_POSITIVE
 
 
@@ -118,14 +120,14 @@ class TestCreateMeetingPayload:
             created_props.update(props)
             return "new-meeting-id"
 
-        original_create = mt.create_page
-        mt.create_page = mock_create_page
+        original_create = mp.create_page
+        mp.create_page = mock_create_page
         try:
             mt.create_meeting_from_event(
                 sample_meeting_event, [sample_contact], dry_run=False
             )
         finally:
-            mt.create_page = original_create
+            mp.create_page = original_create
 
         # Verify payload keys
         assert mt.FIELD_MEETING_TITLE in created_props
@@ -148,12 +150,12 @@ class TestCreateMeetingPayload:
             created_props.update(props)
             return "id"
 
-        original_create = mt.create_page
-        mt.create_page = mock_create_page
+        original_create = mp.create_page
+        mp.create_page = mock_create_page
         try:
             mt.create_meeting_from_event(event, [sample_contact], dry_run=False)
         finally:
-            mt.create_page = original_create
+            mp.create_page = original_create
 
         title_content = created_props[mt.FIELD_MEETING_TITLE]["title"][0]["text"]["content"]
         assert len(title_content) == 100
@@ -166,12 +168,12 @@ class TestCreateMeetingPayload:
             created_props.update(props)
             return "id"
 
-        original_create = mt.create_page
-        mt.create_page = mock_create_page
+        original_create = mp.create_page
+        mp.create_page = mock_create_page
         try:
             mt.create_meeting_from_event(event, [sample_contact], dry_run=False)
         finally:
-            mt.create_page = original_create
+            mp.create_page = original_create
 
         meeting_type = created_props[mt.FIELD_MEETING_TYPE]["select"]["name"]
         assert meeting_type == mt.MEETING_TYPE_DISCOVERY
@@ -185,12 +187,12 @@ class TestCreateMeetingPayload:
             created_props.update(props)
             return "id"
 
-        original_create = mt.create_page
-        mt.create_page = mock_create_page
+        original_create = mp.create_page
+        mp.create_page = mock_create_page
         try:
             mt.create_meeting_from_event(event, [sample_contact], dry_run=False)
         finally:
-            mt.create_page = original_create
+            mp.create_page = original_create
 
         company_rel = created_props[mt.FIELD_MEETING_COMPANY]["relation"]
         assert len(company_rel) == 1
@@ -215,12 +217,12 @@ class TestUpdateContactMeetingBooked:
             updated_props.update(props)
             return True
 
-        original_update = mt.update_page
-        mt.update_page = mock_update_page
+        original_update = mp.update_page
+        mp.update_page = mock_update_page
         try:
             mt.update_contact_meeting_booked(sample_contact, dry_run=False)
         finally:
-            mt.update_page = original_update
+            mp.update_page = original_update
 
         assert updated_props[mt.FIELD_MEETING_BOOKED]["checkbox"] is True
 
@@ -231,12 +233,12 @@ class TestUpdateContactMeetingBooked:
             updated_props.update(props)
             return True
 
-        original_update = mt.update_page
-        mt.update_page = mock_update_page
+        original_update = mp.update_page
+        mp.update_page = mock_update_page
         try:
             mt.update_contact_meeting_booked(sample_contact, dry_run=False)
         finally:
-            mt.update_page = original_update
+            mp.update_page = original_update
 
         status = updated_props[mt.FIELD_OUTREACH_STATUS]["select"]["name"]
         assert status == mt.OUTREACH_MEETING_BOOKED
@@ -248,12 +250,12 @@ class TestUpdateContactMeetingBooked:
             updated_props.update(props)
             return True
 
-        original_update = mt.update_page
-        mt.update_page = mock_update_page
+        original_update = mp.update_page
+        mp.update_page = mock_update_page
         try:
             mt.update_contact_meeting_booked(sample_contact, dry_run=False)
         finally:
-            mt.update_page = original_update
+            mp.update_page = original_update
 
         stage = updated_props[mt.FIELD_STAGE]["select"]["name"]
         assert stage == "Engaged"
@@ -266,12 +268,12 @@ class TestUpdateContactMeetingBooked:
             api_called = True
             return True
 
-        original_update = mt.update_page
-        mt.update_page = mock_update_page
+        original_update = mp.update_page
+        mp.update_page = mock_update_page
         try:
             result = mt.update_contact_meeting_booked(sample_contact, dry_run=True)
         finally:
-            mt.update_page = original_update
+            mp.update_page = original_update
 
         assert result is True
         assert api_called is False
@@ -280,12 +282,12 @@ class TestUpdateContactMeetingBooked:
         def mock_update_page(page_id, props):
             raise Exception("API error")
 
-        original_update = mt.update_page
-        mt.update_page = mock_update_page
+        original_update = mp.update_page
+        mp.update_page = mock_update_page
         try:
             result = mt.update_contact_meeting_booked(sample_contact, dry_run=False)
         finally:
-            mt.update_page = original_update
+            mp.update_page = original_update
 
         assert result is False
 
@@ -296,7 +298,7 @@ class TestNotionNativeProcessing:
     """Lock the flow: read meeting → update contact → update company."""
 
     def test_fetch_unprocessed_meetings_returns_empty_if_no_db(self, monkeypatch):
-        monkeypatch.setattr(mt, "NOTION_DATABASE_ID_MEETINGS", None)
+        monkeypatch.setattr(mf, "NOTION_DATABASE_ID_MEETINGS", None)
         result = mt.fetch_unprocessed_meetings(days=7)
         assert result == []
 
@@ -319,8 +321,8 @@ class TestNotionNativeProcessing:
             def json(self):
                 return {"results": [mock_meeting], "has_more": False}
 
-        monkeypatch.setattr(mt, "NOTION_DATABASE_ID_MEETINGS", "db-id")
-        monkeypatch.setattr(mt, "notion_request", lambda *a, **k: MockResp())
+        monkeypatch.setattr(mf, "NOTION_DATABASE_ID_MEETINGS", "db-id")
+        monkeypatch.setattr(mf, "notion_request", lambda *a, **k: MockResp())
 
         result = mt.fetch_unprocessed_meetings(days=7)
         assert len(result) == 1
@@ -345,7 +347,7 @@ class TestNotionNativeProcessing:
             def json(self):
                 return mock_page
 
-        monkeypatch.setattr(mt, "notion_request", lambda *a, **k: MockResp())
+        monkeypatch.setattr(mf, "notion_request", lambda *a, **k: MockResp())
 
         result = mt.fetch_contact_meeting_status("contact-1")
         assert "page_id" in result
@@ -365,7 +367,7 @@ class TestNotionNativeProcessing:
             def json(self):
                 return mock_page
 
-        monkeypatch.setattr(mt, "notion_request", lambda *a, **k: MockResp())
+        monkeypatch.setattr(mf, "notion_request", lambda *a, **k: MockResp())
 
         result = mt.resolve_company_from_contact("contact-1")
         assert result == "company-1"
@@ -381,7 +383,7 @@ class TestNotionNativeProcessing:
             def json(self):
                 return mock_page
 
-        monkeypatch.setattr(mt, "notion_request", lambda *a, **k: MockResp())
+        monkeypatch.setattr(mf, "notion_request", lambda *a, **k: MockResp())
 
         result = mt.resolve_company_from_contact("contact-1")
         assert result is None
@@ -397,7 +399,7 @@ class TestNotionNativeProcessing:
             def json(self):
                 return mock_page
 
-        monkeypatch.setattr(mt, "notion_request", lambda *a, **k: MockResp())
+        monkeypatch.setattr(mf, "notion_request", lambda *a, **k: MockResp())
 
         result = mt.fetch_company_primary_owner("company-1")
         assert result == "Ibrahim"
@@ -413,7 +415,7 @@ class TestNotionNativeProcessing:
             def json(self):
                 return mock_page
 
-        monkeypatch.setattr(mt, "notion_request", lambda *a, **k: MockResp())
+        monkeypatch.setattr(mf, "notion_request", lambda *a, **k: MockResp())
 
         result = mt.fetch_company_current_stage("company-1")
         assert result == mt.COMPANY_STAGE_MEETING
@@ -442,14 +444,14 @@ class TestFailureHandling:
         def mock_create_page(db_id, props):
             raise Exception("API error")
 
-        original_create = mt.create_page
-        mt.create_page = mock_create_page
+        original_create = mp.create_page
+        mp.create_page = mock_create_page
         try:
             result = mt.create_meeting_from_event(
                 sample_meeting_event, [sample_contact], dry_run=False
             )
         finally:
-            mt.create_page = original_create
+            mp.create_page = original_create
 
         assert result is None
 
@@ -457,8 +459,8 @@ class TestFailureHandling:
         def mock_notion_request(*a, **k):
             raise Exception("API error")
 
-        monkeypatch.setattr(mt, "NOTION_DATABASE_ID_MEETINGS", "db-id")
-        monkeypatch.setattr(mt, "notion_request", mock_notion_request)
+        monkeypatch.setattr(mf, "NOTION_DATABASE_ID_MEETINGS", "db-id")
+        monkeypatch.setattr(mf, "notion_request", mock_notion_request)
 
         result = mt.fetch_unprocessed_meetings(days=7)
         assert result == []
@@ -467,7 +469,7 @@ class TestFailureHandling:
         def mock_notion_request(*a, **k):
             raise Exception("API error")
 
-        monkeypatch.setattr(mt, "notion_request", mock_notion_request)
+        monkeypatch.setattr(mf, "notion_request", mock_notion_request)
 
         result = mt.fetch_contact_meeting_status("contact-1")
         assert result == {}
@@ -493,3 +495,116 @@ class TestGroupMeetingsByCompany:
             assert len(result["c1"]) == 2
             assert "c2" in result
             assert len(result["c2"]) == 1
+
+
+# ─── Test: Google Calendar ──────────────────────────────────────────────────
+
+class TestCalendarFetch:
+    """Lock fetch_calendar_events handles empty/no events safely."""
+
+    def test_empty_calendar_returns_empty_list(self):
+        """No events in calendar results should return []."""
+
+        class MockExecute:
+            def execute(self):
+                return {"items": [], "nextPageToken": None}
+
+        class MockList:
+            def list(self, **kwargs):
+                return MockExecute()
+
+        class MockService:
+            def events(self):
+                return MockList()
+
+        result = mf.fetch_calendar_events(MockService(), days=7)
+        assert result == []
+
+    def test_no_attendees_skipped(self):
+        """Events without attendees should be excluded."""
+        event_id = "evt-1"
+
+        class MockExecute:
+            def execute(self):
+                return {"items": [{"id": event_id, "status": "confirmed", "attendees": []}], "nextPageToken": None}
+
+        class MockList:
+            def list(self, **kwargs):
+                return MockExecute()
+
+        class MockService:
+            def events(self):
+                return MockList()
+
+        result = mf.fetch_calendar_events(MockService(), days=7)
+        assert len(result) == 0
+
+    def test_cancelled_event_skipped(self):
+        """Cancelled events should be excluded."""
+        event_id = "evt-2"
+
+        class MockExecute:
+            def execute(self):
+                return {"items": [{"id": event_id, "status": "cancelled", "attendees": [{"email": "a@b.com"}]}], "nextPageToken": None}
+
+        class MockList:
+            def list(self, **kwargs):
+                return MockExecute()
+
+        class MockService:
+            def events(self):
+                return MockList()
+
+        result = mf.fetch_calendar_events(MockService(), days=7)
+        assert len(result) == 0
+
+
+class TestCalendarPipeline:
+    """Lock process_calendar_events duplicate detection."""
+
+    def test_duplicate_meeting_skipped(self):
+        """Meeting whose title is already in existing_meetings should be skipped."""
+        event = {
+            "summary": "Discovery Call",
+            "start": "2026-05-07T10:00:00",
+            "attendees": ["contact@example.com"],
+        }
+        contact_lookup = {
+            "contact@example.com": {
+                "page_id": "contact-page-id",
+                "name": "Test Contact",
+                "company_ids": [],
+                "tier": "WARM",
+                "score": 50,
+            }
+        }
+        existing_meetings = {"discovery call"}  # title_lower match
+
+        stats = mt.process_calendar_events(
+            [event], contact_lookup, existing_meetings,
+            dry_run=True, limit=50,
+        )
+
+        assert stats["skipped_duplicate"] == 1
+        assert stats["created"] == 0
+        assert stats["contacts_updated"] == 0
+        assert stats["errors"] == 0
+
+    def test_no_match_skipped(self):
+        """Events with no matching contacts should be skipped."""
+        event = {
+            "summary": "Unknown Call",
+            "start": "2026-05-07T10:00:00",
+            "attendees": ["unknown@example.com"],
+        }
+        contact_lookup = {}
+        existing_meetings = set()
+
+        stats = mt.process_calendar_events(
+            [event], contact_lookup, existing_meetings,
+            dry_run=True, limit=50,
+        )
+
+        assert stats["skipped_no_match"] == 1
+        assert stats["matched"] == 0
+        assert stats["created"] == 0
