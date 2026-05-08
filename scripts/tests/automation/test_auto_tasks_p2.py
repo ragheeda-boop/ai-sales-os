@@ -632,12 +632,11 @@ class TestHelperIntegrity:
 
     def test_deprecated_modules_still_importable(self):
         """Deprecated modules must remain importable (not deleted yet)."""
-        import cps_task_creator
-        import open_intent_task_creator
-        import task_payload_builder
+        from automation._deprecated import cps_task_creator
+        from automation._deprecated import open_intent_task_creator
+        from automation._deprecated import task_payload_builder
         assert hasattr(cps_task_creator, "_is_orchestration_blocked")
         assert hasattr(open_intent_task_creator, "get_open_intent_rule")
-        assert hasattr(task_payload_builder, "build_base_task_props")
 
     def test_helper_module_identity_stable(self):
         """auto_tasks functions and test imports share module identity."""

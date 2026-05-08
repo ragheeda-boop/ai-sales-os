@@ -16,7 +16,7 @@ Every multi-module domain must have ONE orchestrator module that:
 ✗ FORBIDDEN: Sub-modules with their own argparse/CLI
 ```
 
-**Verified in:** `meeting_tracker.py` (383 lines, 3 re-exported sub-modules), `opportunity_manager.py` (354 lines, 5 re-exported sub-modules), `core/daily_sync.py` (355 lines, 6 re-exported sub-modules).
+**Verified in:** `meeting_tracker.py` (326 lines, 5 sub-modules), `opportunity_manager.py` (295 lines, 5 sub-modules), `core/daily_sync.py` (302 lines, 6 sub-modules), `automation/auto_tasks.py` (~540 lines, 11 sub-modules).
 
 ## 2. Import Direction Rules
 
@@ -120,7 +120,7 @@ Before splitting any module, regression tests must exist that:
 - Cover payload shape (verify Notion field structure)
 - Lock CLI argument handling (help text, default values)
 
-**Current coverage:** 58 regression tests across the meetings domain (32 meeting_tracker + 26 opportunity_manager), 73 critical regression tests across the full system.
+**Current coverage:** 131 automation tests across auto_tasks (58 P0 + 25 P1 + 33 P2 + 15 existing), 58 meetings regression tests, 73 critical regression tests across the full system.
 
 ## 7. Runtime Artifact Rules
 
@@ -161,6 +161,62 @@ Tests must monkeypatch **the sub-module where the function actually lives**, not
 
 This is because Python resolves names at the module level — the sub-module has its own reference to `create_page` from `core.notion_helpers`.
 
+## 11. Import Identity Normalization Rule
+
+All modules in the same domain must import helper modules using the **same import path** to prevent duplicate module objects.
+
+```
+✓ CORRECT: from task_fetcher import ...      # short path — used by auto_tasks.py
+            import task_fetcher as tf          # short path — used by tests
+
+✗ WRONG:   from automation import task_fetcher  # package path — creates DIFFERENT module
+            import task_fetcher                  # short path — different module object
+```
+
+**Why it matters:** Python treats `sys.modules["task_fetcher"]` and `sys.modules["automation.task_fetcher"]` as separate module objects. Monkeypatching one has no effect on the other. This causes test failures that are hard to debug.
+
+**Rule:** 
+- Helpers: import via short path (`from task_fetcher import ...`)
+- Orchestrator: import helpers via short path (`from task_fetcher import ...`)
+- Tests: import helpers via short path (`import task_fetcher as tf`)
+- Orchestrator itself: import via package path (`from automation import auto_tasks`) because it's loaded as a package member
+- If a helper is imported via short path in production code, tests must use the same short path
+
+## 12. SSOT Reconciliation Workflow
+
+When duplicate constants or functions exist across modules:
+
+1. **Audit** both copies for drift (byte-for-byte comparison)
+2. **Designate** one copy as canonical (SSOT)
+3. **Move** the canonical copy to the designated SSOT module
+4. **Update** all consumers to import from the SSOT module
+5. **Delete** the duplicate from the original module
+6. **Verify** all tests still pass
+
+**Example:** `task_types.py` is the SSOT for CPS_RULES, LEGACY_RULES, OPEN_INTENT_* constants. All modules import from it. auto_tasks.py formerly defined them inline but now imports from task_types.
+
+## 13. Phased Regression Locking Protocol
+
+Before extracting any monolithic module:
+
+1. **Phase P0**: Lock critical business contracts — rule functions, guard logic, channel routing
+2. **Phase P1**: Lock orchestration + fetch paths — pagination, error handling, main() modes
+3. **Phase P2**: Lock remaining surface — parser, grouping, edge cases, helper integrity
+4. **Extract**: Only after all P0+P1+P2 tests pass
+
+Each phase adds 25–58 tests. Extraction proceeds only after the full suite is green.
+
+## 14. Write-Path Extraction Protocol
+
+Write paths (functions that call Notion POST/PATCH) require extra caution:
+
+1. **Payload snapshot tests**: Lock the exact Notion payload structure before moving the function
+2. **Mock notion_request** at the function's `__globals__` level (not the orchestrator level)
+3. **Do NOT change** dry-run gating behavior (keep in orchestrator)
+4. **Do NOT change** error handling (log + return None/False)
+5. **Do NOT change** the `rule = dict(rule)` copy pattern (prevents shared dict mutation)
+6. **Preserve** any documented quirks (e.g., Call Now escalation doesn't recompute title)
+
 ## Refactor History
 
 ### 1. daily_sync.py Split (see `docs/architecture/daily_sync_refactor.md`)
@@ -180,6 +236,23 @@ This is because Python resolves names at the module level — the sub-module has
 **Lines moved:** ~320 out of 700.
 
 ### 3. opportunity_manager.py Split
+
+**When:** May 2026.
+**What:** 1019 line `meetings/opportunity_manager.py` → orchestrator (295 lines) + 5 sub-modules.
+**Modules created:** `opp_fetcher.py`, `opp_payloads.py`, `opp_stage_updater.py`, `opp_stale.py`, `opp_stats.py`.
+**Tests:** 26 regression tests (647 lines).
+**Lines moved:** ~724 out of 1019.
+
+### 4. auto_tasks.py Split (see `docs/architecture/auto_tasks_stabilization.md`)
+
+**When:** May 8, 2026.
+**What:** 1937 line `automation/auto_tasks.py` → orchestrator (~540 lines) + 11 sub-modules.
+**Modules created:** `task_types.py` (constants SSOT), `task_dedup.py`, `task_orch_guard.py`, `task_rules.py`, `task_fetcher.py`, `task_company_task.py`, `task_open_intent_task.py`, `task_contact_parser.py`, `task_grouping.py`, `task_company_preload.py`.
+**Tests:** 131 automation tests (58 P0 + 25 P1 + 33 P2 + 15 pre-existing).
+**Lines moved:** ~1397 out of 1937.
+**Phases:** 7 extraction phases across 1 day.
+
+## Stable Contracts
 
 **When:** May 2026.
 **What:** 1019 line `meetings/opportunity_manager.py` → orchestrator (354 lines) + 5 sub-modules.
@@ -234,14 +307,15 @@ Ranked by operational risk (estimated lines of untangled code, cross-cutting con
 
 | Rank | Module | Lines | Risk | Reason |
 |------|--------|-------|------|--------|
-| 1 | `meeting_analyzer.py` | 581 | **High** | Standalone monolithic; mixes API calls, LLM parsing, Notion writes, task creation; no regression tests; depends on Claude API (external service); stats JSON save inline (not extracted) |
-| 2 | `automation/auto_tasks.py` | ~800 | **High** | Central to Action Engine; P1/P2/P3 routing; CPS decision layer integration; multiple not fully exercised paths |
-| 3 | `automation/auto_sequence.py` | ~600 | **Medium** | Apollo sequence enrollment; sender rotation; anti-ICP guards; Notion status updates; has some test coverage |
-| 4 | `enrichment/job_postings_enricher.py` | ~500 | **Medium** | External API calls (Jobs API); mixed fetch/parse/write; no regression tests |
-| 5 | `enrichment/analytics_tracker.py` | ~400 | **Medium** | Mixed signal extraction + Notion writes; no regression tests |
-| 6 | `enrichment/ai_sales_actions_enricher.py` | ~450 | **Low-Medium** | Well-structured but untested; depends on AI responses |
-| 7 | `orchestration/pipeline_orchestrator.py` | ~350 | **Low** | Mostly orchestration logic; thin delegation |
-| 8 | `monitoring/health_check.py` | ~300 | **Low** | Read-only monitoring; simple structure |
+| 1 | `automation/auto_sequence.py` | ~1200 | **High** | Apollo sequence enrollment; sender rotation; anti-ICP guards; Notion status updates; some test coverage |
+| 2 | `automation/message_composer.py` | ~1500 | **High** | Email copy generation; ICP/template routing; pain segment adaptation; untested |
+| 3 | `automation/channel_router.py` | ~1100 | **Medium** | 4-track channel routing; WhatsApp/phone queue; has some test coverage |
+| 4 | `automation/outcome_tracker.py` | ~600 | **Medium** | 6-outcome classification; Sales Outcome tracking; DNC/Wrong Contact chains |
+| 5 | `enrichment/job_postings_enricher.py` | ~500 | **Medium** | External API calls; mixed fetch/parse/write; no regression tests |
+| 6 | `enrichment/analytics_tracker.py` | ~400 | **Medium** | Mixed signal extraction + Notion writes; no regression tests |
+| 7 | `enrichment/ai_sales_actions_enricher.py` | ~450 | **Low-Medium** | Well-structured but untested; depends on AI responses |
+| 8 | `orchestration/pipeline_orchestrator.py` | ~800 | **Medium** | Coordinates multi-step execution; moderate test coverage |
+| 9 | `monitoring/health_check.py` | ~350 | **Low** | Read-only monitoring; simple structure |
 
 **Recommended next stabilization target:** `meeting_analyzer.py` (rank #1) — it's in the meetings domain we just stabilized, is fully standalone, has no test coverage, and is the last monolithic module in this domain.
 
