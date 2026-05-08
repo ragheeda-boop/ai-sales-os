@@ -3,6 +3,9 @@
 from core.constants import (
     AI_ACTION_CALL,
     AI_ACTION_EMAIL,
+    AI_PRIORITY_P1,
+    AI_PRIORITY_P2,
+    AI_PRIORITY_P3,
     CHANNEL_CALL,
     CHANNEL_EMAIL,
     CHANNEL_LINKEDIN,
@@ -143,3 +146,10 @@ OPEN_INTENT_CHANNEL_MAP = {
 OPEN_INTENT_DEFAULT_CHANNEL = CHANNEL_CALL
 OPEN_INTENT_DEDUP_HOURS = 72
 OPEN_INTENT_TASK_TYPES = {spec[0] for spec in OPEN_INTENT_CHANNEL_MAP.values()}
+
+# AI Priority → Task Priority map (used by create_company_task)
+AI_PRIORITY_TO_TASK_PRIORITY = {
+    AI_PRIORITY_P1: "Critical",
+    AI_PRIORITY_P2: "High",
+    AI_PRIORITY_P3: "Medium",
+}
